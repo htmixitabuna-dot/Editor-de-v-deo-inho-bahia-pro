@@ -152,7 +152,27 @@ fun EditorProHostScreen(onExitApp: () -> Unit) {
 
           addJavascriptInterface(exportBridge, "AndroidBridge")
 
-          webViewClient = WebViewClient()
+          webViewClient =
+            object : WebViewClient() {
+              override fun shouldInterceptRequest(
+                view: WebView?,
+                request: android.webkit.WebResourceRequest?,
+              ): android.webkit.WebResourceResponse? {
+                val path = request?.url?.path ?: ""
+                if (path.endsWith("IMG-20261130-WA3236_8be4ee9e.jpg")) {
+                  return try {
+                    android.webkit.WebResourceResponse(
+                      "image/jpeg",
+                      null,
+                      ctx.assets.open("editor_logo.jpg"),
+                    )
+                  } catch (_: Exception) {
+                    null
+                  }
+                }
+                return super.shouldInterceptRequest(view, request)
+              }
+            }
           webChromeClient =
             object : WebChromeClient() {
               override fun onShowFileChooser(

@@ -3,6 +3,6 @@
     <item
         android:width="66dp"
         android:height="66dp"
-        android:drawable="@drawable/editor_pro_icon_1796040307745"
+        android:drawable="@drawable/inho_launcher_icon"
         android:gravity="center" />
 </layer-list>

@@ -5,6 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#07050D" />
   <title>Editor Pro Inho Bahia</title>
+  <link rel="icon" type="image/jpeg" href="/assets/aistudio/IMG-20261130-WA3236_8be4ee9e.jpg" />
+  <link rel="shortcut icon" type="image/jpeg" href="/assets/aistudio/IMG-20261130-WA3236_8be4ee9e.jpg" />
+  <link rel="apple-touch-icon" href="/assets/aistudio/IMG-20261130-WA3236_8be4ee9e.jpg" />
   <style>
     :root {
       --bg-0: #06040B;
@@ -118,15 +121,25 @@
     }
 
     .brand-logo {
-      width: 42px;
-      height: 42px;
+      width: 44px;
+      height: 44px;
       border-radius: 12px;
-      background: linear-gradient(135deg, #9333EA, #C084FC);
+      background: #0B0714;
       display: flex;
       align-items: center;
       justify-content: center;
+      overflow: hidden;
+      border: 1px solid rgba(192, 132, 252, 0.45);
       box-shadow: 0 0 24px rgba(168, 85, 247, 0.45);
       flex-shrink: 0;
+    }
+
+    .brand-logo-img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      transform: scale(1.11);
+      display: block;
     }
 
     .brand-title {
@@ -168,35 +181,103 @@
     }
 
     .hero-card {
-      background: linear-gradient(135deg, rgba(30, 22, 51, 0.92), rgba(16, 11, 28, 0.96));
+      position: relative;
+      overflow: hidden;
+      background: linear-gradient(135deg, rgba(24, 15, 44, 0.94), rgba(10, 6, 18, 0.98));
       border: 1px solid var(--border-strong);
       border-radius: 24px;
-      padding: 28px;
+      padding: 26px;
       box-shadow: 0 20px 50px rgba(0, 0, 0, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.07);
       display: flex;
       flex-direction: column;
       gap: 20px;
     }
 
+    .hero-bg-art {
+      position: absolute;
+      inset: -20%;
+      width: 140%;
+      height: 140%;
+      object-fit: cover;
+      opacity: 0.16;
+      filter: blur(28px) saturate(1.45);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .hero-showcase {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      align-items: center;
+      gap: 24px;
+    }
+
+    .home-emblem-frame {
+      width: 164px;
+      height: 164px;
+      min-width: 164px;
+      border-radius: 32px;
+      overflow: hidden;
+      background: #0B0714;
+      border: 1.5px solid rgba(192, 132, 252, 0.55);
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.72), 0 0 38px rgba(168, 85, 247, 0.45);
+    }
+
+    .home-emblem-img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      transform: scale(1.1);
+      display: block;
+    }
+
+    .hero-top {
+      position: relative;
+      z-index: 1;
+      flex: 1;
+      min-width: 0;
+    }
+
     .hero-top h1 {
-      margin: 0 0 6px;
-      font-size: clamp(1.45rem, 3vw, 2.05rem);
+      margin: 0 0 8px;
+      font-size: clamp(1.38rem, 3vw, 2.02rem);
       font-weight: 800;
       letter-spacing: -0.02em;
+      line-height: 1.18;
     }
 
     .hero-top p {
       margin: 0;
       color: var(--text-2);
-      font-size: 0.95rem;
+      font-size: 0.94rem;
       max-width: 640px;
       line-height: 1.45;
     }
 
     .hero-actions {
+      position: relative;
+      z-index: 1;
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
       gap: 14px;
+    }
+
+    @media (max-width: 680px) {
+      .hero-card {
+        padding: 20px;
+      }
+      .hero-showcase {
+        flex-direction: column;
+        text-align: center;
+        gap: 16px;
+      }
+      .home-emblem-frame {
+        width: 138px;
+        height: 138px;
+        min-width: 138px;
+        border-radius: 28px;
+      }
     }
 
     .btn-hero-primary {
@@ -1912,9 +1993,7 @@
     <header class="home-header">
       <div class="brand">
         <div class="brand-logo">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
-            <polygon points="5 3 19 12 5 21 5 3"></polygon>
-          </svg>
+          <img class="brand-logo-img" src="/assets/aistudio/IMG-20261130-WA3236_8be4ee9e.jpg" onerror="this.onerror=null;this.src='public/assets/aistudio/IMG-20261130-WA3236_8be4ee9e.jpg';" alt="Editor Pro Inho Bahia" />
         </div>
         <div>
           <div class="brand-title">Editor Pro Inho Bahia</div>
@@ -1929,9 +2008,15 @@
 
     <main class="home-container">
       <div class="hero-card">
-        <div class="hero-top">
-          <h1>Edite vídeos com nível profissional direto do celular ou PC</h1>
-          <p>Corte, divida, adicione filtros cinematográficos, efeitos, textos animados, legendas automáticas, músicas de fundo e exporte em MP4 até 4K com salvamento local automático.</p>
+        <img class="hero-bg-art" src="/assets/aistudio/IMG-20261130-WA3236_8be4ee9e.jpg" onerror="this.onerror=null;this.src='public/assets/aistudio/IMG-20261130-WA3236_8be4ee9e.jpg';" alt="" aria-hidden="true" />
+        <div class="hero-showcase">
+          <div class="home-emblem-frame">
+            <img class="home-emblem-img" src="/assets/aistudio/IMG-20261130-WA3236_8be4ee9e.jpg" onerror="this.onerror=null;this.src='public/assets/aistudio/IMG-20261130-WA3236_8be4ee9e.jpg';" alt="Editor de Vídeo Inho Bahia" />
+          </div>
+          <div class="hero-top">
+            <h1>Edite vídeos com nível profissional direto do celular ou PC</h1>
+            <p>Corte, divida, adicione filtros, 60 transições animadas, efeitos, textos, legendas automáticas, músicas de fundo e exporte em MP4 até 4K com salvamento local automático.</p>
+          </div>
         </div>
         <div class="hero-actions">
           <button id="btnNewProject" class="btn-hero-primary">
