@@ -1047,6 +1047,27 @@
       color: #FCA5A5;
     }
 
+    .btn-tl.undo10-btn:not(:disabled) {
+      border-color: rgba(168, 85, 247, 0.45);
+      background: linear-gradient(135deg, rgba(124, 58, 237, 0.24), rgba(34, 21, 56, 0.95));
+      color: #E9D5FF;
+    }
+
+    .btn-tl.undo10-btn:hover:not(:disabled) {
+      border-color: var(--purple-neon);
+      background: linear-gradient(135deg, rgba(147, 51, 234, 0.42), rgba(50, 26, 78, 0.98));
+    }
+
+    .undo-count-pill {
+      padding: 1px 5px;
+      border-radius: 999px;
+      background: rgba(232, 121, 249, 0.24);
+      color: #F5D0FE;
+      font-size: 0.65rem;
+      font-weight: 800;
+      line-height: 1.2;
+    }
+
     .speed-pills {
       display: flex;
       align-items: center;
@@ -1055,6 +1076,7 @@
       padding: 3px;
       border-radius: 9px;
       border: 1px solid var(--border);
+      flex-shrink: 0;
     }
 
     .speed-btn {
@@ -1063,11 +1085,25 @@
       font-size: 0.74rem;
       font-weight: 700;
       color: var(--text-2);
+      white-space: nowrap;
+    }
+
+    .speed-btn.super-slow-btn {
+      color: #67E8F9;
+      background: rgba(8, 145, 178, 0.14);
+      border: 1px solid rgba(34, 211, 238, 0.32);
     }
 
     .speed-btn.active {
       background: var(--purple);
       color: #fff;
+      border-color: transparent;
+    }
+
+    .speed-btn.super-slow-btn.active {
+      background: linear-gradient(135deg, #0891B2, #7C3AED);
+      color: #fff;
+      box-shadow: 0 0 12px rgba(34, 211, 238, 0.55);
     }
 
     .zoom-box {
@@ -2531,11 +2567,21 @@
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
             Deletar
           </button>
+          <button id="btnTlUndo" class="btn-tl" title="Desfazer última modificação (Ctrl+Z)" disabled>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>
+            Desfazer
+          </button>
+          <button id="btnTlUndo10" class="btn-tl undo10-btn" title="Retornar / desfazer até as 10 últimas modificações" disabled>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><polyline points="11 17 6 12 11 7"/><polyline points="18 17 13 12 18 7"/></svg>
+            Retornar 10
+            <span id="undo10CountPill" class="undo-count-pill hidden">0</span>
+          </button>
         </div>
 
         <div class="action-cluster">
           <div class="speed-pills" title="Velocidade do clipe">
             <span style="font-size:0.7rem; color:var(--text-3); padding:0 5px; font-weight:700;">Vel:</span>
+            <button class="speed-btn super-slow-btn" data-speed="0.25" title="Super Câmera Lenta (0.25x)">Super Lenta 0.25x</button>
             <button class="speed-btn" data-speed="0.5">0.5x</button>
             <button class="speed-btn active" data-speed="1">1x</button>
             <button class="speed-btn" data-speed="1.5">1.5x</button>
@@ -3318,29 +3364,64 @@
 
     function undo() {
       if (!state.history.length) return;
+      stopPlayback();
       state.redo.push(cloneProjectData(state.project));
       state.project = state.history.pop();
+      state.currentTime = Math.min(state.currentTime, getTotalDuration());
       ensureValidSelection();
       updateUndoRedoUI();
       refreshAllEditorUI();
+      seekTo(state.currentTime);
       scheduleSave();
-      showToast('Ação desfeita');
+      showToast('Última modificação desfeita');
+    }
+
+    function undoMultiple(maxSteps = 10) {
+      if (!state.history.length) return;
+      stopPlayback();
+      const count = Math.min(maxSteps, state.history.length);
+      for (let i = 0; i < count; i++) {
+        state.redo.push(cloneProjectData(state.project));
+        state.project = state.history.pop();
+      }
+      state.currentTime = Math.min(state.currentTime, getTotalDuration());
+      ensureValidSelection();
+      updateUndoRedoUI();
+      refreshAllEditorUI();
+      seekTo(state.currentTime);
+      scheduleSave();
+      showToast(count === 1 ? 'Última modificação desfeita' : `Retornou as ${count} últimas modificações!`);
     }
 
     function redo() {
       if (!state.redo.length) return;
+      stopPlayback();
       state.history.push(cloneProjectData(state.project));
       state.project = state.redo.pop();
+      state.currentTime = Math.min(state.currentTime, getTotalDuration());
       ensureValidSelection();
       updateUndoRedoUI();
       refreshAllEditorUI();
+      seekTo(state.currentTime);
       scheduleSave();
       showToast('Ação refeita');
     }
 
     function updateUndoRedoUI() {
-      document.getElementById('btnUndo').disabled = state.history.length === 0;
-      document.getElementById('btnRedo').disabled = state.redo.length === 0;
+      const hasHist = state.history.length > 0;
+      const hasRedo = state.redo.length > 0;
+      document.getElementById('btnUndo').disabled = !hasHist;
+      document.getElementById('btnRedo').disabled = !hasRedo;
+      const tlUndo = document.getElementById('btnTlUndo');
+      const tlUndo10 = document.getElementById('btnTlUndo10');
+      const pill = document.getElementById('undo10CountPill');
+      if (tlUndo) tlUndo.disabled = !hasHist;
+      if (tlUndo10) tlUndo10.disabled = !hasHist;
+      if (pill) {
+        const n = Math.min(10, state.history.length);
+        pill.textContent = String(n);
+        pill.classList.toggle('hidden', n === 0);
+      }
     }
 
     /* ================================================================
@@ -6044,7 +6125,7 @@
       pushHistory();
       clip.speed = speed;
       refreshAllEditorUI();
-      showToast(`Velocidade ${speed}x aplicada`);
+      showToast(speed <= 0.25 ? 'Super Câmera Lenta (0.25x) aplicada!' : `Velocidade ${speed}x aplicada`);
     }
 
     /* ================================================================
@@ -7310,10 +7391,10 @@
           <div>
             <label class="panel-label">Velocidade do Clipe Selecionado</label>
             <div class="cards-grid-2">
-              ${[0.5, 1, 1.5, 2].map(sp => `
+              ${[0.25, 0.5, 1, 1.5, 2].map(sp => `
                 <button class="preset-card ${(clip?.speed || 1) === sp ? 'active' : ''}" data-panel-speed="${sp}">
                   <strong>${sp}x</strong>
-                  <span style="font-size:0.74rem; color:var(--text-2);">${sp < 1 ? 'Câmera Lenta' : (sp === 1 ? 'Normal' : 'Acelerado')}</span>
+                  <span style="font-size:0.74rem; color:var(--text-2);">${sp <= 0.25 ? 'Super Câmera Lenta' : (sp < 1 ? 'Câmera Lenta' : (sp === 1 ? 'Normal' : 'Acelerado'))}</span>
                 </button>
               `).join('')}
             </div>
@@ -9469,6 +9550,8 @@
     document.getElementById('btnSplit').onclick = splitAtPlayhead;
     document.getElementById('btnDuplicate').onclick = duplicateSelected;
     document.getElementById('btnDelete').onclick = deleteSelected;
+    document.getElementById('btnTlUndo').onclick = undo;
+    document.getElementById('btnTlUndo10').onclick = () => undoMultiple(10);
 
     document.querySelectorAll('.speed-btn').forEach(btn => {
       btn.onclick = () => setClipSpeed(Number(btn.dataset.speed));
