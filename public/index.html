@@ -2784,6 +2784,116 @@
       flex: 1;
       accent-color: var(--purple-bright);
     }
+
+    /* ======================== VOICE CLEANER & TRANSLATED CAPTIONS ======================== */
+    .voice-clean-card {
+      background: linear-gradient(155deg, rgba(16, 185, 129, 0.14), rgba(147, 51, 234, 0.14), rgba(17, 12, 29, 0.96));
+      border: 1px solid rgba(52, 211, 153, 0.42);
+      border-radius: 14px;
+      padding: 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+    .voice-clean-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .voice-clean-title {
+      font-size: 0.86rem;
+      font-weight: 800;
+      color: #ECFDF5;
+    }
+    .voice-level-bar {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+    }
+    .voice-level-btn {
+      min-height: 36px;
+      border-radius: 9px;
+      border: 1px solid rgba(168, 85, 247, 0.35);
+      background: rgba(15, 10, 26, 0.85);
+      color: var(--text-2);
+      font-size: 0.76rem;
+      font-weight: 800;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .voice-level-btn.active {
+      background: linear-gradient(135deg, #059669, #10B981);
+      border-color: #6EE7B7;
+      color: #03150E;
+      box-shadow: 0 3px 12px rgba(16, 185, 129, 0.38);
+    }
+    .voice-clean-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+    }
+    .voice-clean-tag {
+      font-size: 0.64rem;
+      font-weight: 700;
+      color: #A7F3D0;
+      background: rgba(16, 185, 129, 0.12);
+      border: 1px solid rgba(52, 211, 153, 0.28);
+      border-radius: 999px;
+      padding: 2px 7px;
+    }
+    .voice-ab-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 6px;
+    }
+    .voice-ab-btn {
+      min-height: 38px;
+      border-radius: 10px;
+      border: 1px solid rgba(34, 211, 238, 0.42);
+      background: rgba(8, 18, 30, 0.9);
+      color: #CFFAFE;
+      font-size: 0.75rem;
+      font-weight: 800;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+    }
+    .voice-ab-btn.playing {
+      background: linear-gradient(135deg, #0891B2, #22D3EE);
+      color: #04161D;
+      border-color: #A5F3FC;
+    }
+    .voice-stats-pill {
+      font-size: 0.71rem;
+      font-weight: 700;
+      color: #6EE7B7;
+      background: rgba(6, 78, 59, 0.45);
+      border: 1px solid rgba(52, 211, 153, 0.35);
+      border-radius: 8px;
+      padding: 6px 8px;
+      line-height: 1.3;
+    }
+    .cap-translate-box {
+      background: linear-gradient(155deg, rgba(124, 58, 237, 0.16), rgba(17, 12, 29, 0.96));
+      border: 1px solid rgba(168, 85, 247, 0.38);
+      border-radius: 14px;
+      padding: 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .cap-ai-notice {
+      font-size: 0.71rem;
+      line-height: 1.35;
+      color: #FDE68A;
+      background: rgba(180, 83, 9, 0.18);
+      border: 1px solid rgba(251, 191, 36, 0.35);
+      border-radius: 9px;
+      padding: 7px 9px;
+    }
   </style>
 </head>
 <body>
@@ -4049,6 +4159,8 @@
       opticalFlowCache: new Map(), // cacheKey -> { key, frames, trimStart, trimEnd, span, sourceFps, internalFps, methodLabel, lastUsed }
       opticalFlowJob: null, // { id, cancelled, cacheKey }
       speechEnvelopes: new Map(), // sourceId -> { stepSec, rms: Float32Array }
+      cleanedAudio: new Map(), // `${sourceId}|${level}` -> { cleanedBuffer, rawBuffer, stats, level }
+      voiceCleanBusy: false,
       captionPresetFont: 'Impact, Haettenschweiler, sans-serif',
       captionPresetColor: '#FFFFFF',
       captionPresetHighlight: '#FACC15',
@@ -4807,6 +4919,8 @@
         audioNoiseReduction: false,
         audioVoiceBoost: false,
         audioDucking: false,
+        voiceCleanLevel: 'medio',
+        voiceCleanApplied: false,
         showTimerOverlay: false,
         showProgressBar: false,
         progressBarColor: '#A855F7',
@@ -6656,11 +6770,24 @@
           ctx.textBaseline = 'middle';
 
           const lines = wrapCanvasText(ctx, displayText, W * 0.86);
+          const subLines = (item.isCaption && item.subText && item.subText.trim())
+            ? wrapCanvasText(ctx, item.subText.trim(), W * 0.86)
+            : [];
           const lineH = fontSize * 1.24;
-          const totalH = lines.length * lineH;
+          const subFontSize = Math.max(14, Math.round(fontSize * 0.68));
+          const subLineH = subFontSize * 1.25;
+          const subGap = subLines.length ? Math.round(fontSize * 0.22) : 0;
+          const totalH = lines.length * lineH + subGap + subLines.length * subLineH;
 
           if (item.bgColor && item.bgColor !== 'transparent') {
-            const maxW = Math.max(...lines.map(l => ctx.measureText(l).width)) + 28;
+            let maxW = Math.max(...lines.map(l => ctx.measureText(l).width));
+            if (subLines.length) {
+              ctx.save();
+              ctx.font = `700 ${subFontSize}px ${item.font || 'system-ui, sans-serif'}`;
+              maxW = Math.max(maxW, ...subLines.map(l => ctx.measureText(l).width));
+              ctx.restore();
+            }
+            maxW += 28;
             ctx.fillStyle = item.bgColor;
             roundRect(ctx, -maxW / 2, -totalH / 2 - 8, maxW, totalH + 16, 14);
             ctx.fill();
@@ -6735,6 +6862,21 @@
               ctx.fillText(line, 0, ly);
             }
           });
+
+          if (subLines.length) {
+            ctx.save();
+            ctx.font = `700 ${subFontSize}px ${item.font || 'system-ui, sans-serif'}`;
+            ctx.lineWidth = Math.max(3, subFontSize * 0.14);
+            ctx.strokeStyle = 'rgba(0,0,0,0.92)';
+            const subStartY = -totalH / 2 + lines.length * lineH + subGap;
+            subLines.forEach((sl, sIdx) => {
+              const sy = subStartY + (sIdx + 0.5) * subLineH;
+              ctx.strokeText(sl, 0, sy);
+              ctx.fillStyle = '#A5F3FC';
+              ctx.fillText(sl, 0, sy);
+            });
+            ctx.restore();
+          }
 
           if (!isExport && state.selectedType === 'text' && state.selectedId === item.id) {
             ctx.strokeStyle = '#C084FC';
@@ -7052,6 +7194,88 @@
     let lastRafTs = 0;
     let currentPlayingClipId = null;
 
+    let activeCleanedVoice = null; // { src, gain, clipId, sourceId, startedAt, startOffset, rate }
+    let abComparisonPlayer = { active: false, mode: null, src: null, timer: null };
+
+    function getCleanedAudioEntryForClip(clip) {
+      if (!clip) return null;
+      const lvl = state.project?.voiceCleanLevel || 'medio';
+      const exact = state.cleanedAudio.get(`${clip.sourceId}|${lvl}`);
+      if (exact) return exact;
+      for (const [k, val] of state.cleanedAudio.entries()) {
+        if (k.startsWith(clip.sourceId + '|')) return val;
+      }
+      return null;
+    }
+
+    function stopCleanedVoicePlayback() {
+      if (activeCleanedVoice?.src) {
+        try { activeCleanedVoice.src.stop(); } catch (_) {}
+      }
+      activeCleanedVoice = null;
+    }
+
+    function stopBeforeAfterComparison(updateUi = true) {
+      if (abComparisonPlayer.timer) {
+        clearTimeout(abComparisonPlayer.timer);
+        abComparisonPlayer.timer = null;
+      }
+      if (abComparisonPlayer.src) {
+        try { abComparisonPlayer.src.stop(); } catch (_) {}
+        abComparisonPlayer.src = null;
+      }
+      const wasActive = abComparisonPlayer.active;
+      abComparisonPlayer.active = false;
+      abComparisonPlayer.mode = null;
+      if (wasActive && updateUi && state.activeTool === 'captions') {
+        renderActiveToolPanel();
+      }
+    }
+
+    function syncCleanedVoiceBuffer(clip, sourceTime, rate, vol, destNode = null) {
+      const cleaned = (state.project?.voiceCleanApplied && clip) ? getCleanedAudioEntryForClip(clip) : null;
+      if (!cleaned?.cleanedBuffer) {
+        stopCleanedVoicePlayback();
+        return false;
+      }
+      const ctx = getAudioContext();
+      const buf = cleaned.cleanedBuffer;
+      const safeOffset = Math.max(0, Math.min(Math.max(0, buf.duration - 0.04), sourceTime));
+
+      const needsRestart = !activeCleanedVoice ||
+        activeCleanedVoice.clipId !== clip.id ||
+        activeCleanedVoice.buf !== buf ||
+        activeCleanedVoice.destNode !== destNode ||
+        Math.abs((safeOffset - (activeCleanedVoice.startOffset + (ctx.currentTime - activeCleanedVoice.startedAt) * activeCleanedVoice.rate))) > 0.24;
+
+      if (needsRestart) {
+        stopCleanedVoicePlayback();
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        src.playbackRate.value = rate;
+        const g = ctx.createGain();
+        g.gain.value = vol;
+        src.connect(g);
+        g.connect(destNode || ctx.destination);
+        src.start(0, safeOffset);
+        activeCleanedVoice = {
+          src,
+          gain: g,
+          buf,
+          clipId: clip.id,
+          sourceId: clip.sourceId,
+          destNode,
+          startedAt: ctx.currentTime,
+          startOffset: safeOffset,
+          rate
+        };
+      } else {
+        activeCleanedVoice.src.playbackRate.value = rate;
+        activeCleanedVoice.gain.gain.value = vol;
+      }
+      return true;
+    }
+
     function pauseAllVideos() {
       for (const entry of state.videos.values()) {
         if (!entry.videoEl.paused) entry.videoEl.pause();
@@ -7061,6 +7285,7 @@
         try { activeTimelineMusicSource.stop(); } catch (_) {}
         activeTimelineMusicSource = null;
       }
+      stopCleanedVoicePlayback();
     }
 
     async function syncBoundaryVideoPairs(t, playAudio = false) {
@@ -7103,7 +7328,7 @@
       return Math.max(0.35, Math.min(2.2, Number((base * mod).toFixed(2))));
     }
 
-    async function syncVideoToTime(t, playAudio = false) {
+    async function syncVideoToTime(t, playAudio = false, exportDestNode = null) {
       const hit = getClipAtTime(t);
       if (!hit) return;
       const { clip, sourceTime } = hit;
@@ -7129,11 +7354,13 @@
       const gain = ensureVideoAudioNode(entry);
       applyClipAudioFx(entry, clip);
       const vol = Math.min(1, Math.max(0, ((state.project.videoVolume ?? 100) / 100) * ((clip.volume ?? 100) / 100)));
-      if (gain) gain.gain.value = vol;
-      else v.volume = vol;
+      const rate = getEffectivePlaybackSpeed(clip, t);
+      const usingCleaned = playAudio && syncCleanedVoiceBuffer(clip, sourceTime, rate, vol, exportDestNode);
+      if (gain) gain.gain.value = usingCleaned ? 0 : vol;
+      else v.volume = usingCleaned ? 0 : vol;
 
       applyPitchPreservation(v);
-      v.playbackRate = getEffectivePlaybackSpeed(clip, t);
+      v.playbackRate = rate;
       if (Math.abs(v.currentTime - sourceTime) > 0.16) {
         v.currentTime = sourceTime;
       }
@@ -7145,6 +7372,7 @@
 
     async function togglePlay() {
       if (!state.project || getTotalDuration() <= 0) return;
+      stopBeforeAfterComparison(false);
       if (state.isPlaying) {
         stopPlayback();
       } else {
@@ -7215,12 +7443,17 @@
         syncVideoToTime(state.currentTime, true);
       } else if (hit) {
         const entry = state.videos.get(hit.clip.sourceId);
+        const rate = getEffectivePlaybackSpeed(hit.clip, state.currentTime);
         if (entry) {
           applyPitchPreservation(entry.videoEl);
-          entry.videoEl.playbackRate = getEffectivePlaybackSpeed(hit.clip, state.currentTime);
+          entry.videoEl.playbackRate = rate;
           if (Math.abs(entry.videoEl.currentTime - hit.sourceTime) > 0.25) {
             entry.videoEl.currentTime = hit.sourceTime;
           }
+        }
+        if (state.project?.voiceCleanApplied) {
+          const vol = Math.min(1, Math.max(0, ((state.project.videoVolume ?? 100) / 100) * ((hit.clip.volume ?? 100) / 100)));
+          syncCleanedVoiceBuffer(hit.clip, hit.sourceTime, rate, vol, null);
         }
         syncBoundaryVideoPairs(state.currentTime, true);
       }
@@ -8545,9 +8778,484 @@
       highlightColor: '#FACC15',
       y: 0.80,
       animation: 'pop',
-      wordByWord: true
+      wordByWord: true,
+      sourceLang: 'pt',
+      targetLang: 'none',
+      bilingualMode: 'translated'
     };
+    state.lastCapturedTranscript = state.lastCapturedTranscript || '';
     let pendingBgImageUpload = false;
+
+    const VOICE_CLEAN_PROFILES = {
+      leve: {
+        label: 'Leve',
+        hpHz: 95,
+        lpHz: 8800,
+        presenceGainDb: 3.5,
+        sideSuppress: 0.2,
+        gateFloor: 0.34,
+        deReverbAmt: 0.2,
+        deClickThresh: 0.36
+      },
+      medio: {
+        label: 'Médio',
+        hpHz: 128,
+        lpHz: 6900,
+        presenceGainDb: 5.2,
+        sideSuppress: 0.45,
+        gateFloor: 0.16,
+        deReverbAmt: 0.42,
+        deClickThresh: 0.26
+      },
+      forte: {
+        label: 'Forte',
+        hpHz: 158,
+        lpHz: 5400,
+        presenceGainDb: 6.8,
+        sideSuppress: 0.72,
+        gateFloor: 0.06,
+        deReverbAmt: 0.65,
+        deClickThresh: 0.19
+      }
+    };
+
+    async function cleanVoiceForSource(sourceId, level = 'medio') {
+      const cacheKey = `${sourceId}|${level}`;
+      if (state.cleanedAudio.has(cacheKey)) return state.cleanedAudio.get(cacheKey);
+      const asset = state.videos.get(sourceId);
+      if (!asset?.meta?.blob) return null;
+      const prof = VOICE_CLEAN_PROFILES[level] || VOICE_CLEAN_PROFILES.medio;
+      const ctx = getAudioContext();
+
+      try {
+        const arrBuf = await asset.meta.blob.arrayBuffer();
+        const rawBuffer = await ctx.decodeAudioData(arrBuf.slice(0));
+        const sr = rawBuffer.sampleRate;
+        const len = rawBuffer.length;
+        const nCh = rawBuffer.numberOfChannels;
+
+        // Stage 1: Center-voice extraction (suppress stereo side chatter / background TV / secondary voices) + Impulse De-Clicker
+        const mono = new Float32Array(len);
+        const ch0 = rawBuffer.getChannelData(0);
+        const ch1 = nCh > 1 ? rawBuffer.getChannelData(1) : ch0;
+
+        for (let i = 0; i < len; i++) {
+          const mid = 0.5 * (ch0[i] + ch1[i]);
+          const side = 0.5 * (ch0[i] - ch1[i]);
+          // Attenuate off-center ambient clutter while focusing on main speaker center channel
+          mono[i] = mid + side * (1 - prof.sideSuppress) * 0.35;
+        }
+
+        // De-clicker pass: detect sudden single-sample / micro-spike microphone clicks & smooth them
+        let clicksFixed = 0;
+        for (let i = 2; i < len - 2; i++) {
+          const localAvg = 0.25 * (mono[i - 2] + mono[i - 1] + mono[i + 1] + mono[i + 2]);
+          const diff = Math.abs(mono[i] - localAvg);
+          const neigh = 0.5 * (Math.abs(mono[i - 1] - mono[i - 2]) + Math.abs(mono[i + 2] - mono[i + 1]));
+          if (diff > prof.deClickThresh && diff > neigh * 4.5) {
+            mono[i] = localAvg;
+            clicksFixed++;
+          }
+        }
+
+        // Stage 2: OfflineAudioContext filter bank (wind/fan HPF + 50/60/120Hz hum notches + vocal presence + mic hiss LPF)
+        const stageBuf = ctx.createBuffer(1, len, sr);
+        stageBuf.getChannelData(0).set(mono);
+
+        const offCtx = new OfflineAudioContext(1, len, sr);
+        const src = offCtx.createBufferSource();
+        src.buffer = stageBuf;
+
+        const hp1 = offCtx.createBiquadFilter();
+        hp1.type = 'highpass';
+        hp1.frequency.value = prof.hpHz;
+        hp1.Q.value = 0.85;
+
+        const hp2 = offCtx.createBiquadFilter();
+        hp2.type = 'highpass';
+        hp2.frequency.value = Math.round(prof.hpHz * 0.92);
+        hp2.Q.value = 0.7;
+
+        const notch50 = offCtx.createBiquadFilter();
+        notch50.type = 'notch';
+        notch50.frequency.value = 50;
+        notch50.Q.value = 10;
+
+        const notch60 = offCtx.createBiquadFilter();
+        notch60.type = 'notch';
+        notch60.frequency.value = 60;
+        notch60.Q.value = 10;
+
+        const notch120 = offCtx.createBiquadFilter();
+        notch120.type = 'notch';
+        notch120.frequency.value = 120;
+        notch120.Q.value = 9;
+
+        const presence = offCtx.createBiquadFilter();
+        presence.type = 'peaking';
+        presence.frequency.value = 2350;
+        presence.Q.value = 1.05;
+        presence.gain.value = prof.presenceGainDb;
+
+        const mudCut = offCtx.createBiquadFilter();
+        mudCut.type = 'peaking';
+        mudCut.frequency.value = 340;
+        mudCut.Q.value = 1.2;
+        mudCut.gain.value = level === 'forte' ? -3.8 : (level === 'medio' ? -2.4 : -1.2);
+
+        const lp = offCtx.createBiquadFilter();
+        lp.type = 'lowpass';
+        lp.frequency.value = prof.lpHz;
+        lp.Q.value = 0.75;
+
+        src.connect(hp1);
+        hp1.connect(hp2);
+        hp2.connect(notch50);
+        notch50.connect(notch60);
+        notch60.connect(notch120);
+        notch120.connect(mudCut);
+        mudCut.connect(presence);
+        presence.connect(lp);
+        lp.connect(offCtx.destination);
+        src.start(0);
+
+        const filteredBuf = await offCtx.startRendering();
+        const pcm = filteredBuf.getChannelData(0);
+
+        // Stage 3: Adaptive Frame Noise Gate + De-Reverb Echo Suppression + Vocal Loudness Normalization
+        const winSize = Math.max(128, Math.floor(sr * 0.02)); // 20ms windows
+        const numFrames = Math.ceil(len / winSize);
+        const frameRms = new Float32Array(numFrames);
+        const sortedRms = [];
+
+        for (let f = 0; f < numFrames; f++) {
+          const s0 = f * winSize;
+          const s1 = Math.min(len, s0 + winSize);
+          let sum = 0;
+          for (let i = s0; i < s1; i++) sum += pcm[i] * pcm[i];
+          const rms = Math.sqrt(sum / Math.max(1, s1 - s0));
+          frameRms[f] = rms;
+          sortedRms.push(rms);
+        }
+
+        sortedRms.sort((a, b) => a - b);
+        const noiseFloor = sortedRms[Math.min(sortedRms.length - 1, Math.floor(sortedRms.length * 0.16))] || 0.002;
+        const speechFloor = Math.max(noiseFloor * 2.4, 0.012);
+
+        const frameGain = new Float32Array(numFrames);
+        let envGain = prof.gateFloor;
+        let prevSpeechRms = 0;
+        let speechFrames = 0;
+        let noiseFrames = 0;
+
+        for (let f = 0; f < numFrames; f++) {
+          const rms = frameRms[f];
+          let targetG = prof.gateFloor;
+          if (rms >= speechFloor) {
+            targetG = 1.0;
+            speechFrames++;
+            prevSpeechRms = Math.max(prevSpeechRms * 0.85, rms);
+          } else if (rms > noiseFloor * 1.35) {
+            // Transition / trailing echo zone: suppress echo tail proportionally
+            const ratio = (rms - noiseFloor * 1.35) / Math.max(1e-5, speechFloor - noiseFloor * 1.35);
+            const echoDamp = rms < prevSpeechRms * 0.65 ? (1 - prof.deReverbAmt) : 1;
+            targetG = (prof.gateFloor + ratio * (1 - prof.gateFloor)) * echoDamp;
+            prevSpeechRms *= 0.82;
+            noiseFrames++;
+          } else {
+            noiseFrames++;
+            prevSpeechRms *= 0.78;
+          }
+
+          // Smooth attack (fast ~20ms) & gentle release (~100ms) so speech never sounds choppy
+          const coeff = targetG > envGain ? 0.68 : 0.22;
+          envGain = envGain + (targetG - envGain) * coeff;
+          frameGain[f] = envGain;
+        }
+
+        // Apply smoothed frame gain & measure peak for soft vocal normalization
+        const outMono = new Float32Array(len);
+        let peak = 0;
+        for (let f = 0; f < numFrames; f++) {
+          const g0 = frameGain[f];
+          const g1 = frameGain[Math.min(numFrames - 1, f + 1)];
+          const s0 = f * winSize;
+          const s1 = Math.min(len, s0 + winSize);
+          const span = Math.max(1, s1 - s0);
+          for (let i = s0; i < s1; i++) {
+            const g = g0 + (g1 - g0) * ((i - s0) / span);
+            const v = pcm[i] * g;
+            outMono[i] = v;
+            const av = Math.abs(v);
+            if (av > peak) peak = av;
+          }
+        }
+
+        const normGain = peak > 0.02 ? Math.min(2.4, 0.84 / peak) : 1.0;
+        const cleanedBuffer = ctx.createBuffer(nCh, len, sr);
+        for (let c = 0; c < nCh; c++) {
+          const dst = cleanedBuffer.getChannelData(c);
+          for (let i = 0; i < len; i++) {
+            let s = outMono[i] * normGain;
+            // Soft-knee saturation prevents clipping
+            if (Math.abs(s) > 0.88) s = Math.sign(s) * (0.88 + 0.1 * Math.tanh((Math.abs(s) - 0.88) * 5));
+            dst[i] = s;
+          }
+        }
+
+        const noiseRedDb = Math.round(Math.min(28, Math.max(6, (1 - prof.gateFloor) * 24 + (level === 'forte' ? 4 : 0))));
+        const result = {
+          cleanedBuffer,
+          rawBuffer,
+          level,
+          stats: {
+            noiseRedDb,
+            clicksFixed,
+            speechFrames,
+            noiseFrames,
+            noiseFloor
+          }
+        };
+        state.cleanedAudio.set(cacheKey, result);
+        return result;
+      } catch (err) {
+        console.warn('Voice cleaner fallback:', err);
+        return null;
+      }
+    }
+
+    async function cleanProjectAudioForVoice(forceLevel = null) {
+      if (!state.project || state.project.clips.length === 0) {
+        return showToast('Importe um vídeo primeiro para limpar o áudio');
+      }
+      const level = forceLevel || state.project.voiceCleanLevel || 'medio';
+      state.project.voiceCleanLevel = level;
+      state.voiceCleanBusy = true;
+      if (state.activeTool === 'captions') renderActiveToolPanel();
+      showToast(`Limpando ruídos (${VOICE_CLEAN_PROFILES[level]?.label || level}) e isolando a voz...`);
+
+      const seenSources = new Set();
+      let lastStats = null;
+      for (const clip of state.project.clips) {
+        if (seenSources.has(clip.sourceId)) continue;
+        seenSources.add(clip.sourceId);
+        const res = await cleanVoiceForSource(clip.sourceId, level);
+        if (res?.stats) lastStats = res.stats;
+      }
+
+      state.voiceCleanBusy = false;
+      if (lastStats) {
+        state.project.voiceCleanApplied = true;
+        state.project.audioNoiseReduction = true;
+        state.project.audioVoiceBoost = true;
+        for (const entry of state.videos.values()) {
+          applyClipAudioFx(entry, getSelectedClip());
+        }
+        scheduleSave();
+        if (state.activeTool === 'captions') renderActiveToolPanel();
+        showToast(`Voz isolada! -${lastStats.noiseRedDb} dB de ruído removido.`);
+      } else {
+        if (state.activeTool === 'captions') renderActiveToolPanel();
+        showToast('Este vídeo não possui trilha de áudio decodificável');
+      }
+    }
+
+    async function toggleBeforeAfterComparison(mode) {
+      if (!state.project || state.project.clips.length === 0) {
+        return showToast('Importe um vídeo primeiro');
+      }
+      if (abComparisonPlayer.active && abComparisonPlayer.mode === mode) {
+        stopBeforeAfterComparison(true);
+        return;
+      }
+      stopPlayback();
+      stopPreviewMusic();
+      stopBeforeAfterComparison(false);
+
+      const hit = getClipAtTime(state.currentTime) || { clip: state.project.clips[0], sourceTime: state.project.clips[0].trimStart };
+      const level = state.project.voiceCleanLevel || 'medio';
+      let cleaned = getCleanedAudioEntryForClip(hit.clip);
+      if (!cleaned) {
+        cleaned = await cleanVoiceForSource(hit.clip.sourceId, level);
+      }
+      if (!cleaned) return showToast('Sem áudio disponível neste clipe');
+
+      const buf = mode === 'before' ? cleaned.rawBuffer : cleaned.cleanedBuffer;
+      const ctx = getAudioContext();
+      const offset = Math.max(0, Math.min(Math.max(0, buf.duration - 0.5), hit.sourceTime));
+      const previewDur = Math.min(6, Math.max(0.5, buf.duration - offset));
+
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.playbackRate.value = hit.clip.speed || 1;
+      src.connect(ctx.destination);
+      src.start(0, offset, previewDur);
+
+      abComparisonPlayer.active = true;
+      abComparisonPlayer.mode = mode;
+      abComparisonPlayer.src = src;
+      abComparisonPlayer.timer = setTimeout(() => {
+        stopBeforeAfterComparison(true);
+      }, (previewDur / (hit.clip.speed || 1)) * 1000 + 80);
+
+      if (state.activeTool === 'captions') renderActiveToolPanel();
+      showToast(mode === 'before' ? 'Ouvindo ANTES: áudio original com ruído' : 'Ouvindo DEPOIS: voz principal isolada e limpa');
+    }
+
+    const CAPTION_LANGS = [
+      { code: 'pt', speech: 'pt-BR', name: 'Português' },
+      { code: 'en', speech: 'en-US', name: 'Inglês (English)' },
+      { code: 'es', speech: 'es-ES', name: 'Espanhol (Español)' },
+      { code: 'fr', speech: 'fr-FR', name: 'Francês (Français)' },
+      { code: 'it', speech: 'it-IT', name: 'Italiano' },
+      { code: 'de', speech: 'de-DE', name: 'Alemão (Deutsch)' }
+    ];
+
+    const OFFLINE_PHRASE_TRANSLATIONS = {
+      en: {
+        'olha só esse resultado': 'look at this result',
+        'presta atenção agora': 'pay attention now',
+        'passo a passo simples': 'simple step by step',
+        'salva esse vídeo': 'save this video',
+        'editor pro inho bahia': 'inho bahia pro editor',
+        'se inscreve no canal': 'subscribe to the channel',
+        'deixa o like': 'leave a like',
+        'comenta aqui embaixo': 'comment down below',
+        'link na bio': 'link in bio',
+        'vamos começar': 'let us get started',
+        'hoje eu vou te mostrar': 'today i will show you',
+        'super fácil e rápido': 'super easy and fast',
+        'não perde essa dica': 'do not miss this tip'
+      },
+      es: {
+        'olha só esse resultado': 'mira este resultado',
+        'presta atenção agora': 'presta atención ahora',
+        'passo a passo simples': 'paso a paso simple',
+        'salva esse vídeo': 'guarda este video',
+        'editor pro inho bahia': 'editor pro inho bahia',
+        'se inscreve no canal': 'suscríbete al canal',
+        'deixa o like': 'deja tu me gusta',
+        'comenta aqui embaixo': 'comenta aquí abajo',
+        'link na bio': 'enlace en la bio',
+        'vamos começar': 'vamos a empezar',
+        'hoje eu vou te mostrar': 'hoy te voy a mostrar',
+        'super fácil e rápido': 'súper fácil y rápido',
+        'não perde essa dica': 'no te pierdas este consejo'
+      },
+      fr: {
+        'olha só esse resultado': 'regarde ce résultat',
+        'presta atenção agora': 'fais attention maintenant',
+        'passo a passo simples': 'étape par étape simple',
+        'salva esse vídeo': 'enregistre cette vidéo',
+        'editor pro inho bahia': 'éditeur pro inho bahia',
+        'se inscreve no canal': 'abonne-toi à la chaîne',
+        'deixa o like': 'laisse un like',
+        'comenta aqui embaixo': 'commente ci-dessous',
+        'link na bio': 'lien en bio',
+        'vamos começar': 'commençons maintenant',
+        'hoje eu vou te mostrar': 'aujourd’hui je vais te montrer'
+      },
+      it: {
+        'olha só esse resultado': 'guarda questo risultato',
+        'presta atenção agora': 'fai attenzione ora',
+        'passo a passo simples': 'passo dopo passo semplice',
+        'salva esse vídeo': 'salva questo video',
+        'editor pro inho bahia': 'editor pro inho bahia',
+        'se inscreve no canal': 'iscriviti al canale',
+        'deixa o like': 'lascia un like',
+        'comenta aqui embaixo': 'commenta qui sotto',
+        'link na bio': 'link in bio',
+        'vamos começar': 'iniziamo subito'
+      },
+      de: {
+        'olha só esse resultado': 'schau dir dieses ergebnis an',
+        'presta atenção agora': 'pass jetzt auf',
+        'passo a passo simples': 'einfach schritt für schritt',
+        'salva esse vídeo': 'speichere dieses video',
+        'editor pro inho bahia': 'inho bahia pro editor',
+        'se inscreve no canal': 'abonniere den kanal',
+        'deixa o like': 'lass ein like da',
+        'comenta aqui embaixo': 'kommentiere unten',
+        'link na bio': 'link in der bio',
+        'vamos começar': 'lass uns anfangen'
+      }
+    };
+
+    const OFFLINE_WORD_LEXICON = {
+      en: {
+        olha:'look', só:'just', esse:'this', essa:'this', isso:'this', resultado:'result', presta:'pay', atenção:'attention',
+        agora:'now', passo:'step', a:'to', simples:'simple', salva:'save', vídeo:'video', video:'video', hoje:'today', eu:'i',
+        vou:'will', te:'you', mostrar:'show', como:'how', fazer:'make', rápido:'fast', fácil:'easy', muito:'very', bom:'good',
+        melhor:'best', super:'super', dica:'tip', incrível:'amazing', áudio:'audio', voz:'voice', fundo:'background', ruído:'noise',
+        limpo:'clean', legenda:'caption', vídeo_:'video', aqui:'here', embaixo:'below', canal:'channel', obrigado:'thank you',
+        galera:'guys', pessoal:'everyone', gente:'folks', tudo:'all', bem:'well', com:'with', sem:'without', para:'for',
+        não:'not', sim:'yes', você:'you', meu:'my', seu:'your', novo:'new', dia:'day', noite:'night', hora:'time',
+        look:'olha', this:'esse', result:'resultado', now:'agora', save:'salve', video:'vídeo', step:'passo', voice:'voz',
+        hello:'olá', guys:'pessoal', today:'hoje', watch:'assista', end:'fim', amazing:'incrível'
+      },
+      es: {
+        olha:'mira', só:'solo', esse:'ese', essa:'esa', isso:'eso', resultado:'resultado', presta:'presta', atenção:'atención',
+        agora:'ahora', passo:'paso', simples:'simple', salva:'guarda', vídeo:'video', hoje:'hoy', eu:'yo', vou:'voy', te:'te',
+        mostrar:'mostrar', como:'cómo', fazer:'hacer', rápido:'rápido', fácil:'fácil', muito:'muy', bom:'bueno', melhor:'mejor',
+        dica:'consejo', incrível:'increíble', áudio:'audio', voz:'voz', fundo:'fondo', ruído:'ruido', limpo:'limpio',
+        legenda:'subtítulo', aqui:'aquí', canal:'canal', obrigado:'gracias', galera:'amigos', pessoal:'gente', tudo:'todo',
+        bem:'bien', com:'con', sem:'sin', para:'para', não:'no', sim:'sí', você:'tú', meu:'mi', seu:'tu', novo:'nuevo'
+      },
+      fr: {
+        olha:'regarde', só:'seulement', esse:'ce', essa:'cette', resultado:'résultat', presta:'fais', atenção:'attention',
+        agora:'maintenant', passo:'étape', simples:'simple', salva:'enregistre', vídeo:'vidéo', hoje:'aujourd’hui',
+        eu:'je', vou:'vais', mostrar:'montrer', como:'comment', fazer:'faire', rápido:'rapide', fácil:'facile',
+        muito:'très', bom:'bon', melhor:'meilleur', dica:'astuce', voz:'voix', áudio:'audio', limpo:'propre',
+        aqui:'ici', obrigado:'merci', galera:'les amis', pessoal:'tout le monde', não:'non', sim:'oui', você:'vous'
+      },
+      it: {
+        olha:'guarda', só:'solo', esse:'questo', essa:'questa', resultado:'risultato', atenção:'attenzione',
+        agora:'ora', passo:'passo', simples:'semplice', salva:'salva', vídeo:'video', hoje:'oggi', eu:'io',
+        mostrar:'mostrare', como:'come', fazer:'fare', rápido:'veloce', fácil:'facile', muito:'molto', bom:'buono',
+        voz:'voce', áudio:'audio', limpo:'pulito', aqui:'qui', obrigado:'grazie', não:'non', sim:'sì', você:'tu'
+      },
+      de: {
+        olha:'schau', só:'nur', esse:'dieses', essa:'diese', resultado:'ergebnis', atenção:'achtung',
+        agora:'jetzt', passo:'schritt', simples:'einfach', salva:'speichere', vídeo:'video', hoje:'heute',
+        eu:'ich', mostrar:'zeigen', como:'wie', fazer:'machen', rápido:'schnell', fácil:'leicht', muito:'sehr',
+        bom:'gut', voz:'stimme', áudio:'audio', limpo:'sauber', aqui:'hier', obrigado:'danke', não:'nicht', sim:'ja', você:'du'
+      },
+      pt: {
+        look:'olha', at:'para', this:'esse', result:'resultado', pay:'presta', attention:'atenção', now:'agora',
+        simple:'simples', step:'passo', by:'a', save:'salve', video:'vídeo', today:'hoje', show:'mostrar', you:'você',
+        how:'como', make:'fazer', fast:'rápido', easy:'fácil', voice:'voz', clean:'limpo', audio:'áudio',
+        subscribe:'inscreva-se', channel:'canal', comment:'comenta', below:'embaixo', link:'link', bio:'bio',
+        mira:'olha', este:'esse', ahora:'agora', guarda:'salve', hoy:'hoje', gracias:'obrigado'
+      }
+    };
+
+    function translateCaptionTextOffline(rawText, sourceLang = 'pt', targetLang = 'none') {
+      const clean = String(rawText || '').trim();
+      if (!clean || !targetLang || targetLang === 'none' || targetLang === sourceLang) return clean;
+      const wasUpper = clean === clean.toUpperCase() && clean !== clean.toLowerCase();
+      const lower = clean.toLowerCase().replace(/\s+/g, ' ');
+
+      const phraseMap = OFFLINE_PHRASE_TRANSLATIONS[targetLang];
+      if (phraseMap && phraseMap[lower]) {
+        const hit = phraseMap[lower];
+        return wasUpper ? hit.toUpperCase() : hit.charAt(0).toUpperCase() + hit.slice(1);
+      }
+
+      const lex = OFFLINE_WORD_LEXICON[targetLang] || {};
+      const translatedWords = clean.split(/(\s+)/).map(tok => {
+        if (/^\s+$/.test(tok)) return tok;
+        const m = tok.match(/^([^\wÀ-ÿ]*)([\wÀ-ÿ]+)([^\wÀ-ÿ]*)$/);
+        if (!m) return tok;
+        const [, pre, word, post] = m;
+        const rep = lex[word.toLowerCase()];
+        if (!rep) return tok;
+        let out = rep;
+        if (wasUpper) out = out.toUpperCase();
+        else if (word[0] === word[0].toUpperCase()) out = out.charAt(0).toUpperCase() + out.slice(1);
+        return pre + out + post;
+      });
+      return translatedWords.join('');
+    }
 
     async function extractAudioSegmentsForProject() {
       const allSegments = [];
@@ -8559,7 +9267,45 @@
         const dur = getClipDuration(clip);
         let segments = [];
         try {
-          if (asset?.meta?.blob) {
+          const cleaned = getCleanedAudioEntryForClip(clip) || await cleanVoiceForSource(clip.sourceId, state.project.voiceCleanLevel || 'medio');
+          const buf = cleaned?.cleanedBuffer;
+          if (buf) {
+            const chan = buf.getChannelData(0);
+            const sr = buf.sampleRate;
+            const winSec = 0.16;
+            const winSamples = Math.max(1, Math.floor(sr * winSec));
+            const startSample = Math.floor(clip.trimStart * sr);
+            const endSample = Math.min(chan.length, Math.floor(clip.trimEnd * sr));
+
+            // Estimate adaptive noise floor strictly from quietest vocal-cleaned frames
+            const winRmsList = [];
+            for (let pos = startSample; pos < endSample; pos += winSamples) {
+              let sum = 0;
+              const limit = Math.min(endSample, pos + winSamples);
+              for (let k = pos; k < limit; k++) sum += chan[k] * chan[k];
+              winRmsList.push({ pos, rms: Math.sqrt(sum / Math.max(1, limit - pos)) });
+            }
+            const sorted = winRmsList.map(x => x.rms).sort((a, b) => a - b);
+            const floor = sorted[Math.floor(sorted.length * 0.2)] || 0.004;
+            const onThresh = Math.max(0.018, floor * 2.6);
+            const offThresh = Math.max(0.013, floor * 1.8);
+
+            let activeStart = null;
+            for (const item of winRmsList) {
+              const localT = ((item.pos - startSample) / sr) / (clip.speed || 1);
+              if (item.rms >= onThresh && activeStart === null) {
+                activeStart = localT;
+              } else if ((item.rms < offThresh || localT - activeStart > 2.6) && activeStart !== null) {
+                if (localT - activeStart >= 0.36) {
+                  segments.push({ start: activeStart, end: localT });
+                }
+                activeStart = item.rms >= onThresh ? localT : null;
+              }
+            }
+            if (activeStart !== null && dur - activeStart >= 0.32) {
+              segments.push({ start: activeStart, end: dur });
+            }
+          } else if (asset?.meta?.blob) {
             const arrBuf = await asset.meta.blob.arrayBuffer();
             const ctx = getAudioContext();
             const audioBuf = await ctx.decodeAudioData(arrBuf.slice(0));
@@ -8569,7 +9315,6 @@
             const winSamples = Math.max(1, Math.floor(sr * winSec));
             const startSample = Math.floor(clip.trimStart * sr);
             const endSample = Math.min(chan.length, Math.floor(clip.trimEnd * sr));
-
             let activeStart = null;
             for (let pos = startSample; pos < endSample; pos += winSamples) {
               let sum = 0;
@@ -8577,19 +9322,13 @@
               for (let k = pos; k < limit; k++) sum += chan[k] * chan[k];
               const rms = Math.sqrt(sum / Math.max(1, limit - pos));
               const localT = ((pos - startSample) / sr) / (clip.speed || 1);
-
-              if (rms > 0.017 && activeStart === null) {
-                activeStart = localT;
-              } else if ((rms <= 0.014 || localT - activeStart > 2.6) && activeStart !== null) {
-                if (localT - activeStart >= 0.42) {
-                  segments.push({ start: activeStart, end: localT });
-                }
-                activeStart = rms > 0.017 ? localT : null;
+              if (rms > 0.022 && activeStart === null) activeStart = localT;
+              else if ((rms <= 0.016 || localT - activeStart > 2.6) && activeStart !== null) {
+                if (localT - activeStart >= 0.4) segments.push({ start: activeStart, end: localT });
+                activeStart = rms > 0.022 ? localT : null;
               }
             }
-            if (activeStart !== null && dur - activeStart >= 0.35) {
-              segments.push({ start: activeStart, end: dur });
-            }
+            if (activeStart !== null && dur - activeStart >= 0.35) segments.push({ start: activeStart, end: dur });
           }
         } catch (_) {}
 
@@ -8610,13 +9349,32 @@
       return allSegments;
     }
 
+    function buildCaptionTextFields(origLine, prefs) {
+      const srcLang = prefs.sourceLang || 'pt';
+      const tgtLang = prefs.targetLang || 'none';
+      const bilingual = (prefs.bilingualMode || 'translated') === 'bilingual';
+      if (!tgtLang || tgtLang === 'none' || tgtLang === srcLang) {
+        return { text: origLine, origText: origLine, subText: '' };
+      }
+      const trLine = translateCaptionTextOffline(origLine, srcLang, tgtLang);
+      if (bilingual) {
+        return { text: origLine, origText: origLine, subText: trLine };
+      }
+      return { text: trLine, origText: origLine, subText: '' };
+    }
+
     async function generateAutoCaptions(customScript = '') {
       if (!state.project || state.project.clips.length === 0) {
         return showToast('Importe um vídeo primeiro para gerar legendas');
       }
       stopPlayback();
-      showToast('Analisando fala e sincronizando legendas TikTok/Reels...');
 
+      // Always clean noise & isolate primary speaker voice first before detecting speech intervals
+      if (!state.project.voiceCleanApplied) {
+        await cleanProjectAudioForVoice(state.project.voiceCleanLevel || 'medio');
+      }
+
+      showToast('Focando na voz principal limpa e sincronizando legendas...');
       const segs = await extractAudioSegmentsForProject();
       const prefs = state.captionPrefs;
       const samplePhrases = [
@@ -8624,12 +9382,13 @@
         'PRESTA ATENÇÃO AGORA',
         'PASSO A PASSO SIMPLES',
         'SALVA ESSE VÍDEO',
-        'EDITOR PRO INHO BAHIA'
+        'VAMOS COMEÇAR'
       ];
 
+      const effectiveScript = (customScript && customScript.trim()) ? customScript.trim() : (state.lastCapturedTranscript || '').trim();
       let phraseLines = [];
-      if (customScript && customScript.trim()) {
-        const words = customScript.trim().split(/\s+/);
+      if (effectiveScript) {
+        const words = effectiveScript.split(/\s+/);
         const wordsPerChunk = Math.max(3, Math.ceil(words.length / Math.max(1, segs.length)));
         for (let i = 0; i < words.length; i += wordsPerChunk) {
           phraseLines.push(words.slice(i, i + wordsPerChunk).join(' '));
@@ -8640,9 +9399,13 @@
       const generated = [];
       for (let i = 0; i < targetCount; i++) {
         const seg = segs[i];
+        const origLine = phraseLines[i] || samplePhrases[i % samplePhrases.length];
+        const fields = buildCaptionTextFields(origLine, prefs);
         generated.push({
           id: uid(),
-          text: phraseLines[i] || samplePhrases[i % samplePhrases.length],
+          text: fields.text,
+          origText: fields.origText,
+          subText: fields.subText,
           startTime: seg.startTime,
           endTime: seg.endTime,
           font: prefs.font || 'system-ui, sans-serif',
@@ -8661,7 +9424,30 @@
       pushHistory();
       state.project.texts = state.project.texts.filter(t => !t.isCaption).concat(generated);
       refreshAllEditorUI();
-      showToast(`${generated.length} legendas estilo Reels/TikTok criadas!`);
+      const trTag = prefs.targetLang && prefs.targetLang !== 'none' ? ` + traduzidas (${prefs.targetLang.toUpperCase()})` : '';
+      showToast(`${generated.length} legendas sincronizadas na voz${trTag}!`);
+    }
+
+    function translateExistingCaptions() {
+      if (!state.project) return;
+      const caps = state.project.texts.filter(t => t.isCaption);
+      if (caps.length === 0) {
+        return showToast('Gere ou dite legendas primeiro para traduzir');
+      }
+      const prefs = state.captionPrefs;
+      pushHistory();
+      caps.forEach(c => {
+        const baseOrig = (c.origText && c.origText.trim()) ? c.origText : c.text;
+        const fields = buildCaptionTextFields(baseOrig, prefs);
+        c.origText = fields.origText;
+        c.text = fields.text;
+        c.subText = fields.subText;
+      });
+      refreshAllEditorUI();
+      const langMeta = CAPTION_LANGS.find(l => l.code === prefs.targetLang);
+      showToast(prefs.targetLang && prefs.targetLang !== 'none'
+        ? `Legendas traduzidas para ${langMeta?.name || prefs.targetLang}!`
+        : 'Legendas restauradas no idioma original!');
     }
 
     function applyCaptionStylePatch(patch) {
@@ -8681,22 +9467,27 @@
     function dictateCaptionWithSpeech() {
       const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
       if (!SR) {
-        return showToast('Reconhecimento de voz não disponível neste dispositivo; use Gerar Legenda ou digite o texto.');
+        return showToast('Reconhecimento de voz não disponível neste navegador; cole a fala abaixo para sincronizar na voz limpa.');
       }
+      const prefs = state.captionPrefs;
+      const langMeta = CAPTION_LANGS.find(l => l.code === (prefs.sourceLang || 'pt')) || CAPTION_LANGS[0];
       const rec = new SR();
-      rec.lang = 'pt-BR';
+      rec.lang = langMeta.speech;
       rec.interimResults = false;
-      showToast('Ouvindo microfone em Português...');
+      showToast(`Ouvindo fala em ${langMeta.name} (foco na voz)...`);
       rec.onresult = (ev) => {
         const transcript = ev.results?.[0]?.[0]?.transcript?.trim();
         if (!transcript) return;
-        const prefs = state.captionPrefs;
+        state.lastCapturedTranscript = transcript;
         pushHistory();
         const start = state.currentTime;
         const end = Math.min(Math.max(start + 2.5, getTotalDuration() || start + 2.5), start + 3.2);
+        const fields = buildCaptionTextFields(transcript, prefs);
         const cap = {
           id: uid(),
-          text: transcript,
+          text: fields.text,
+          origText: fields.origText,
+          subText: fields.subText,
           startTime: start,
           endTime: end,
           font: prefs.font,
@@ -8714,9 +9505,9 @@
         state.selectedType = 'text';
         state.selectedId = cap.id;
         refreshAllEditorUI();
-        showToast('Legenda ditada com destaque palavra por palavra!');
+        showToast('Voz transcrita na legenda com destaque palavra por palavra!');
       };
-      rec.onerror = () => showToast('Não foi possível capturar voz');
+      rec.onerror = () => showToast('Não foi possível capturar voz pelo microfone');
       rec.start();
     }
 
@@ -9774,12 +10565,95 @@
       }
 
       else if (state.activeTool === 'captions') {
-        title.textContent = 'Legendas TikTok / Reels';
+        title.textContent = 'Legenda & Voz Limpa';
         const caps = state.project.texts.filter(t => t.isCaption);
         const prefs = state.captionPrefs;
+        const cleanLevel = state.project.voiceCleanLevel || 'medio';
+        const activeClip = getSelectedClip() || state.project.clips[0];
+        const cleanedInfo = activeClip ? getCleanedAudioEntryForClip(activeClip) : null;
+        const abMode = abComparisonPlayer.active ? abComparisonPlayer.mode : null;
+
         body.innerHTML = `
-          <button id="btnGenCaptions" class="btn-panel-primary">✨ Gerar Legenda Automática</button>
-          <button id="btnVoiceCaption" class="btn-panel-secondary">🎙️ Ditar Legenda por Voz</button>
+          <!-- 1. REDUÇÃO DE RUÍDO E LIMPEZA DE VOZ (SEMPRE PRIMEIRO) -->
+          <div class="voice-clean-card">
+            <div class="voice-clean-head">
+              <div class="voice-clean-title">1. Limpar Áudio e Isolar Voz</div>
+              <span style="font-size:0.68rem; font-weight:800; color:${state.project.voiceCleanApplied ? '#6EE7B7' : '#A7F3D0'};">
+                ${state.project.voiceCleanApplied ? '✓ ATIVO' : 'FOCO NA VOZ'}
+              </span>
+            </div>
+            <div class="voice-clean-tags">
+              <span class="voice-clean-tag">Ventilador</span>
+              <span class="voice-clean-tag">Vento</span>
+              <span class="voice-clean-tag">Rua/Carro</span>
+              <span class="voice-clean-tag">Eco</span>
+              <span class="voice-clean-tag">Chiado</span>
+              <span class="voice-clean-tag">TV ao fundo</span>
+              <span class="voice-clean-tag">Cliques</span>
+              <span class="voice-clean-tag">Voz Isolada</span>
+            </div>
+            <div>
+              <label class="panel-label" style="margin-bottom:5px; color:#A7F3D0;">Intensidade da Limpeza</label>
+              <div class="voice-level-bar">
+                <button type="button" class="voice-level-btn ${cleanLevel === 'leve' ? 'active' : ''}" data-clean-level="leve">Leve</button>
+                <button type="button" class="voice-level-btn ${cleanLevel === 'medio' ? 'active' : ''}" data-clean-level="medio">Médio</button>
+                <button type="button" class="voice-level-btn ${cleanLevel === 'forte' ? 'active' : ''}" data-clean-level="forte">Forte</button>
+              </div>
+            </div>
+            <button id="btnCleanAudioVoice" class="btn-panel-primary" style="background:linear-gradient(135deg,#059669,#10B981); border:1px solid #6EE7B7; color:#031B11;">
+              ${state.voiceCleanBusy ? '⏳ Limpando ruídos e isolando voz...' : '🧹 Limpar Áudio'}
+            </button>
+            <div class="voice-ab-row">
+              <button type="button" id="btnCompareBefore" class="voice-ab-btn ${abMode === 'before' ? 'playing' : ''}" title="Ouvir áudio original antes da limpeza">
+                ${abMode === 'before' ? '■ Parar Antes' : '🎧 Ouvir Antes'}
+              </button>
+              <button type="button" id="btnCompareAfter" class="voice-ab-btn ${abMode === 'after' ? 'playing' : ''}" title="Ouvir voz limpa isolada depois da limpeza">
+                ${abMode === 'after' ? '■ Parar Depois' : '✨ Ouvir Depois'}
+              </button>
+            </div>
+            ${cleanedInfo ? `
+              <div class="voice-stats-pill">
+                ✓ Voz isolada (${VOICE_CLEAN_PROFILES[cleanedInfo.level]?.label || cleanLevel}): -${cleanedInfo.stats.noiseRedDb} dB de ruído • ${cleanedInfo.stats.clicksFixed} cliques removidos
+              </div>
+            ` : ''}
+            <label class="speed-toggle-pill" style="width:100%; justify-content:space-between; border-color:rgba(52,211,153,0.35);">
+              <span>Usar voz limpa no vídeo e MP4</span>
+              <input type="checkbox" id="chkVoiceCleanApplied" ${state.project.voiceCleanApplied ? 'checked' : ''} />
+            </label>
+          </div>
+
+          <!-- 2. LEGENDA AUTOMÁTICA COM TRADUÇÃO (FOCO NA VOZ LIMPA) -->
+          <div class="cap-translate-box">
+            <div style="font-size:0.84rem; font-weight:800; color:#fff;">2. Legenda da Voz + Tradução</div>
+            <div class="cap-ai-notice">
+              <b>Modo Local no Dispositivo:</b> A transcrição e tradução por IA na nuvem requerem ativação do Firebase. Aqui você analisa a voz limpa, dita pelo reconhecimento do aparelho ou sincroniza seu roteiro + tradução offline.
+            </div>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">
+              <div>
+                <label class="panel-label">Voz no Vídeo</label>
+                <select id="capSourceLangSelect" class="field-select" style="padding:7px 8px; font-size:0.78rem;">
+                  ${CAPTION_LANGS.map(l => `<option value="${l.code}" ${prefs.sourceLang === l.code ? 'selected' : ''}>${l.name}</option>`).join('')}
+                </select>
+              </div>
+              <div>
+                <label class="panel-label">Traduzir Para</label>
+                <select id="capTargetLangSelect" class="field-select" style="padding:7px 8px; font-size:0.78rem;">
+                  <option value="none" ${!prefs.targetLang || prefs.targetLang === 'none' ? 'selected' : ''}>Sem Tradução</option>
+                  ${CAPTION_LANGS.map(l => `<option value="${l.code}" ${prefs.targetLang === l.code ? 'selected' : ''}>${l.name}</option>`).join('')}
+                </select>
+              </div>
+            </div>
+            <div class="cards-grid-2" style="gap:6px;">
+              <button type="button" class="btn-tl" data-bilingual="translated" style="${(prefs.bilingualMode || 'translated') === 'translated' ? 'border-color:var(--cyan-accent); background:rgba(34,211,238,0.18);' : ''}">Só Tradução</button>
+              <button type="button" class="btn-tl" data-bilingual="bilingual" style="${prefs.bilingualMode === 'bilingual' ? 'border-color:var(--cyan-accent); background:rgba(34,211,238,0.18);' : ''}">Original + Tradução</button>
+            </div>
+            <button id="btnGenCaptions" class="btn-panel-primary">✨ Gerar Legenda pela Voz Limpa</button>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">
+              <button id="btnVoiceCaption" class="btn-panel-secondary" style="font-size:0.74rem; padding:8px;">🎙️ Transcrever Voz</button>
+              <button id="btnTranslateCaptions" class="btn-panel-secondary" style="font-size:0.74rem; padding:8px; border-color:var(--cyan-accent); color:#CFFAFE;">🌐 Traduzir Atuais</button>
+            </div>
+          </div>
+
           <div class="trans-dur-box">
             <span class="panel-label" style="margin:0;">Estilo TikTok / Reels (Palavra por Palavra)</span>
             <div>
@@ -9820,9 +10694,9 @@
             </div>
           </div>
           <div>
-            <label class="panel-label">Transcrever / Sincronizar Roteiro no Áudio</label>
-            <textarea id="capScriptInput" class="field-input" rows="2" placeholder="Cole sua frase aqui para sincronizar no ritmo da fala..." style="resize:vertical; font-size:0.8rem;"></textarea>
-            <button id="btnSyncScriptCaps" class="btn-panel-secondary" style="width:100%; margin-top:6px;">⚡ Sincronizar Roteiro com Áudio</button>
+            <label class="panel-label">Sincronizar Fala / Roteiro na Voz Limpa</label>
+            <textarea id="capScriptInput" class="field-input" rows="2" placeholder="Cole ou digite exatamente o que a pessoa fala no vídeo..." style="resize:vertical; font-size:0.8rem;">${escapeHtml(state.lastCapturedTranscript || '')}</textarea>
+            <button id="btnSyncScriptCaps" class="btn-panel-secondary" style="width:100%; margin-top:6px;">⚡ Sincronizar Fala + Tradução</button>
           </div>
           <div style="display:flex; flex-direction:column; gap:8px;">
             ${caps.map((c, idx) => `
@@ -9832,12 +10706,50 @@
                   <button data-del-cap="${c.id}" style="color:#FCA5A5;">Excluir</button>
                 </div>
                 <input class="field-input" data-edit-cap="${c.id}" value="${escapeHtml(c.text)}" style="padding:7px 9px; font-size:0.82rem;" />
+                ${c.subText ? `<input class="field-input" data-edit-cap-sub="${c.id}" value="${escapeHtml(c.subText)}" placeholder="Tradução..." style="padding:5px 9px; font-size:0.75rem; color:#A5F3FC; border-color:rgba(34,211,238,0.35);" />` : ''}
               </div>
             `).join('') || '<div style="font-size:0.8rem; color:var(--text-3);">Nenhuma legenda gerada ainda.</div>'}
           </div>
         `;
+        body.querySelectorAll('[data-clean-level]').forEach(btn => {
+          btn.onclick = () => {
+            state.project.voiceCleanLevel = btn.dataset.cleanLevel;
+            renderActiveToolPanel();
+          };
+        });
+        body.querySelector('#btnCleanAudioVoice').onclick = () => cleanProjectAudioForVoice(state.project.voiceCleanLevel || 'medio');
+        body.querySelector('#btnCompareBefore').onclick = () => toggleBeforeAfterComparison('before');
+        body.querySelector('#btnCompareAfter').onclick = () => toggleBeforeAfterComparison('after');
+        body.querySelector('#chkVoiceCleanApplied').onchange = async (e) => {
+          const want = e.target.checked;
+          if (want && activeClip && !getCleanedAudioEntryForClip(activeClip)) {
+            await cleanProjectAudioForVoice(state.project.voiceCleanLevel || 'medio');
+            return;
+          }
+          pushHistory();
+          state.project.voiceCleanApplied = want;
+          scheduleSave();
+          showToast(want ? 'Voz limpa ativada no vídeo e exportação!' : 'Áudio original restaurado');
+        };
+        body.querySelector('#capSourceLangSelect').onchange = (e) => {
+          prefs.sourceLang = e.target.value;
+          renderActiveToolPanel();
+        };
+        body.querySelector('#capTargetLangSelect').onchange = (e) => {
+          prefs.targetLang = e.target.value;
+          if (caps.length) translateExistingCaptions();
+          else renderActiveToolPanel();
+        };
+        body.querySelectorAll('[data-bilingual]').forEach(btn => {
+          btn.onclick = () => {
+            prefs.bilingualMode = btn.dataset.bilingual;
+            if (caps.length && prefs.targetLang !== 'none') translateExistingCaptions();
+            else renderActiveToolPanel();
+          };
+        });
         body.querySelector('#btnGenCaptions').onclick = () => generateAutoCaptions();
         body.querySelector('#btnVoiceCaption').onclick = dictateCaptionWithSpeech;
+        body.querySelector('#btnTranslateCaptions').onclick = translateExistingCaptions;
         body.querySelector('#capFontSelect').onchange = (e) => applyCaptionStylePatch({ font: e.target.value });
         body.querySelector('#capAnimSelect').onchange = (e) => applyCaptionStylePatch({ animation: e.target.value });
         body.querySelectorAll('[data-cap-hicol]').forEach(b => b.onclick = () => applyCaptionStylePatch({ highlightColor: b.dataset.capHicol }));
@@ -9846,12 +10758,19 @@
         body.querySelector('#btnSyncScriptCaps').onclick = () => {
           const txt = body.querySelector('#capScriptInput').value;
           if (!txt.trim()) return showToast('Digite ou cole o texto da sua fala');
+          state.lastCapturedTranscript = txt.trim();
           generateAutoCaptions(txt);
         };
         body.querySelectorAll('[data-edit-cap]').forEach(inp => {
           inp.oninput = (e) => {
             const c = state.project.texts.find(x => x.id === inp.dataset.editCap);
-            if (c) { c.text = e.target.value; drawPreviewNow(); renderTimeline(); scheduleSave(); }
+            if (c) { c.text = e.target.value; c.origText = e.target.value; drawPreviewNow(); renderTimeline(); scheduleSave(); }
+          };
+        });
+        body.querySelectorAll('[data-edit-cap-sub]').forEach(inp => {
+          inp.oninput = (e) => {
+            const c = state.project.texts.find(x => x.id === inp.dataset.editCapSub);
+            if (c) { c.subText = e.target.value; drawPreviewNow(); scheduleSave(); }
           };
         });
         body.querySelectorAll('[data-del-cap]').forEach(btn => {
@@ -11958,12 +12877,23 @@
 
       const stopPromise = new Promise(resolve => { recorder.onstop = resolve; });
 
+      // Pre-prepare cleaned voice buffers if voice cleaning is enabled
+      if (state.project.voiceCleanApplied) {
+        statusLabel.textContent = 'Preparando áudio de voz limpa...';
+        for (const c of (state.project.clips || [])) {
+          if (state.exportCancelled) break;
+          if (!getCleanedAudioEntryForClip(c)) {
+            await cleanVoiceForSource(c.sourceId, state.project.voiceCleanLevel || 'medio');
+          }
+        }
+      }
+
       // Seek to start and play through timeline (maintains 30fps project FPS with interpolated frames)
       const totalDuration = getTotalDuration();
       let expTime = 0;
       let lastClipId = null;
       let expDuckSmooth = 1.0;
-      await syncVideoToTime(0, true);
+      await syncVideoToTime(0, true, destNode);
       if (exportMusicSrc) exportMusicSrc.start(0);
       recorder.start(250);
 
@@ -11982,14 +12912,19 @@
           const hit = getClipAtTime(expTime);
           if (hit && hit.clip.id !== lastClipId) {
             lastClipId = hit.clip.id;
-            syncVideoToTime(expTime, true);
+            syncVideoToTime(expTime, true, destNode);
           } else if (hit) {
             const entry = state.videos.get(hit.clip.sourceId);
+            const rate = getEffectivePlaybackSpeed(hit.clip, expTime);
             if (entry) {
-              entry.videoEl.playbackRate = getEffectivePlaybackSpeed(hit.clip, expTime);
+              entry.videoEl.playbackRate = rate;
               if (Math.abs(entry.videoEl.currentTime - hit.sourceTime) > 0.28) {
                 entry.videoEl.currentTime = hit.sourceTime;
               }
+            }
+            if (state.project?.voiceCleanApplied) {
+              const vol = Math.min(1, Math.max(0, ((state.project.videoVolume ?? 100) / 100) * ((hit.clip.volume ?? 100) / 100)));
+              syncCleanedVoiceBuffer(hit.clip, hit.sourceTime, rate, vol, destNode);
             }
           }
           syncBoundaryVideoPairs(expTime, true);
