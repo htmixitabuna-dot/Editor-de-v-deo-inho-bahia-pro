@@ -1079,6 +1079,32 @@
       flex-shrink: 0;
     }
 
+    .speed-label-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 8px;
+      border-radius: 7px;
+      font-size: 0.73rem;
+      font-weight: 800;
+      color: var(--text-1);
+      background: rgba(168, 85, 247, 0.16);
+      border: 1px solid rgba(168, 85, 247, 0.35);
+      white-space: nowrap;
+    }
+    .speed-label-btn.active {
+      background: linear-gradient(135deg, #7C3AED, #0891B2);
+      border-color: #67E8F9;
+      color: #fff;
+    }
+    .speed-flow-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #22D3EE;
+      box-shadow: 0 0 8px #22D3EE;
+    }
+
     .speed-btn {
       padding: 4px 8px;
       border-radius: 7px;
@@ -1123,7 +1149,7 @@
       accent-color: var(--purple-bright);
     }
 
-    /* Quick Trim Bar */
+    /* Quick Trim Bar & Speed Optical Flow Subbar */
     .trim-subbar {
       padding: 6px 12px;
       background: rgba(147, 51, 234, 0.14);
@@ -1134,6 +1160,99 @@
       gap: 8px;
       font-size: 0.78rem;
       overflow-x: auto;
+    }
+
+    .speed-subbar {
+      padding: 7px 12px;
+      background: linear-gradient(90deg, rgba(14, 116, 144, 0.2), rgba(124, 58, 237, 0.18));
+      border-bottom: 1px solid rgba(34, 211, 238, 0.38);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      font-size: 0.76rem;
+      overflow-x: auto;
+      flex-wrap: wrap;
+    }
+
+    .speed-toggle-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 9px;
+      border-radius: 999px;
+      background: rgba(10, 8, 20, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      color: var(--text-1);
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .speed-toggle-pill input {
+      accent-color: var(--cyan-accent);
+      width: 14px;
+      height: 14px;
+      cursor: pointer;
+    }
+    .speed-fps-pill {
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: rgba(34, 211, 238, 0.14);
+      border: 1px solid rgba(34, 211, 238, 0.4);
+      color: #A5F3FC;
+      font-size: 0.72rem;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+
+    .optical-flow-progress {
+      position: absolute;
+      left: 12px;
+      right: 12px;
+      bottom: 62px;
+      max-width: 420px;
+      margin: 0 auto;
+      z-index: 22;
+      padding: 10px 12px;
+      border-radius: 14px;
+      background: rgba(13, 10, 24, 0.94);
+      backdrop-filter: blur(12px);
+      border: 1px solid rgba(34, 211, 238, 0.55);
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.75);
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .of-prog-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 0.78rem;
+      font-weight: 800;
+      color: #fff;
+    }
+    .of-prog-sub {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 0.7rem;
+      color: var(--text-2);
+    }
+    .of-prog-track {
+      width: 100%;
+      height: 7px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.1);
+      overflow: hidden;
+    }
+    .of-prog-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #22D3EE, #A855F7, #EC4899);
+      transition: width 0.12s linear;
     }
 
     /* Tracks Scroll Area */
@@ -2518,6 +2637,21 @@
           </div>
         </div>
 
+        <div id="opticalFlowProgressBar" class="optical-flow-progress hidden">
+          <div class="of-prog-head">
+            <span id="ofProgTitle">Gerando quadros intermediários...</span>
+            <div style="display:flex; align-items:center; gap:8px;">
+              <span id="ofProgPct" style="color:var(--cyan-accent);">0%</span>
+              <button type="button" id="btnCancelOpticalFlow" class="btn-tl" style="height:24px; padding:0 8px; font-size:0.68rem;">Cancelar</button>
+            </div>
+          </div>
+          <div class="of-prog-track"><div id="ofProgFill" class="of-prog-fill"></div></div>
+          <div class="of-prog-sub">
+            <span id="ofProgMethod">Fluxo Óptico 30fps → 60fps</span>
+            <span id="ofProgFrames">0 / 0 quadros</span>
+          </div>
+        </div>
+
         <div class="preview-controls">
           <div class="transport-group">
             <button id="btnRewind" class="btn-transport" title="Voltar ao início">
@@ -2580,11 +2714,15 @@
 
         <div class="action-cluster">
           <div class="speed-pills" title="Velocidade do clipe">
-            <span style="font-size:0.7rem; color:var(--text-3); padding:0 5px; font-weight:700;">Vel:</span>
-            <button class="speed-btn super-slow-btn" data-speed="0.25" title="Super Câmera Lenta (0.25x)">Super Lenta 0.25x</button>
-            <button class="speed-btn" data-speed="0.5">0.5x</button>
+            <button id="btnSpeedToggle" class="speed-label-btn" title="Abrir opções de Velocidade e Fluxo Óptico">
+              Velocidade
+              <span id="speedFlowDot" class="speed-flow-dot hidden"></span>
+            </button>
             <button class="speed-btn active" data-speed="1">1x</button>
-            <button class="speed-btn" data-speed="1.5">1.5x</button>
+            <button class="speed-btn" data-speed="0.75" title="Câmera Lenta Suave (0,75x)">0,75x</button>
+            <button class="speed-btn" data-speed="0.5" title="Câmera Lenta 0,5x com Fluxo Óptico Automático">0,5x</button>
+            <button class="speed-btn super-slow-btn" data-speed="0.25" title="Super Câmera Lenta (0,25x)">0,25x</button>
+            <button class="speed-btn" data-speed="1.5">1,5x</button>
             <button class="speed-btn" data-speed="2">2x</button>
           </div>
           <div class="zoom-box" title="Zoom na timeline">
@@ -2601,6 +2739,25 @@
           <button id="btnTrimStartAtPlayhead" class="btn-tl" style="height:30px;">Cortar Início até Agulha</button>
           <button id="btnTrimEndAtPlayhead" class="btn-tl" style="height:30px;">Cortar Fim após Agulha</button>
           <button id="btnTrimClose" class="btn-tl" style="height:30px;">Fechar</button>
+        </div>
+      </div>
+
+      <!-- Contextual Speed / Optical Flow Subbar -->
+      <div id="speedSubbar" class="speed-subbar hidden">
+        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+          <label class="speed-toggle-pill" title="Gera quadros intermediários por fluxo óptico para câmera lenta lisa sem travamentos">
+            <input type="checkbox" id="chkOpticalFlow" />
+            <span>Interpolação de Quadros / Fluxo Óptico</span>
+          </label>
+          <label class="speed-toggle-pill" title="Usa RIFE / FFmpeg minterpolate quando suportado, ou fallback OpenCV Farneback Multi-Escala">
+            <input type="checkbox" id="chkOpticalFlowAI" />
+            <span>Qualidade Superior (IA)</span>
+          </label>
+          <span id="speedFpsBadge" class="speed-fps-pill">30fps → 60fps</span>
+        </div>
+        <div style="display:flex; gap:6px; align-items:center;">
+          <button id="btnRegenOpticalFlow" class="btn-tl" style="height:28px; font-size:0.72rem;" title="Gerar / atualizar cache de quadros interpolados">Gerar Quadros</button>
+          <button id="btnSpeedClose" class="btn-tl" style="height:28px; font-size:0.72rem;">Fechar</button>
         </div>
       </div>
 
@@ -3344,7 +3501,10 @@
       modalPreview: null, // { category, id, tempMode, tempIntensity, tempDuration, cutIndex, showAdjust }
       activeTransitionCut: 0,
       preferredTransitionDuration: 1.0,
-      transitionCategory: 'all'
+      transitionCategory: 'all',
+      speedBarOpen: false,
+      opticalFlowCache: new Map(), // cacheKey -> { key, frames, trimStart, trimEnd, span, sourceFps, internalFps, methodLabel, lastUsed }
+      opticalFlowJob: null // { id, cancelled, cacheKey }
     };
 
     const uid = () => 'id_' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-3);
@@ -3572,6 +3732,15 @@
     /* ================================================================
        6. VIDEO IMPORT, THUMBNAILS & AUDIO GRAPH
     ================================================================ */
+    function applyPitchPreservation(videoEl) {
+      if (!videoEl) return;
+      try {
+        videoEl.preservesPitch = true;
+        videoEl.mozPreservesPitch = true;
+        videoEl.webkitPreservesPitch = true;
+      } catch (_) {}
+    }
+
     async function loadVideoAssetToMemory(videoRecord) {
       if (state.videos.has(videoRecord.id)) return state.videos.get(videoRecord.id);
       const url = URL.createObjectURL(videoRecord.blob);
@@ -3580,12 +3749,14 @@
       videoEl.playsInline = true;
       videoEl.preload = 'auto';
       videoEl.crossOrigin = 'anonymous';
+      applyPitchPreservation(videoEl);
 
       await new Promise((resolve, reject) => {
         videoEl.onloadedmetadata = () => resolve();
         videoEl.onerror = () => reject(new Error('Falha ao carregar vídeo'));
       });
 
+      if (!videoRecord.fps) videoRecord.fps = 30;
       const entry = {
         meta: videoRecord,
         url,
@@ -3608,6 +3779,7 @@
         v2.playsInline = true;
         v2.preload = 'auto';
         v2.crossOrigin = 'anonymous';
+        applyPitchPreservation(v2);
         entry.altVideoEl = v2;
       }
       return entry.altVideoEl;
@@ -3758,6 +3930,79 @@
       return thumbs;
     }
 
+    function snapStandardFps(rawFps) {
+      const tiers = [24, 25, 30, 50, 60, 120];
+      if (!isFinite(rawFps) || rawFps < 12 || rawFps > 200) return 30;
+      let best = 30;
+      let bestDiff = Infinity;
+      for (const tier of tiers) {
+        const d = Math.abs(rawFps - tier);
+        if (d < bestDiff) {
+          bestDiff = d;
+          best = tier;
+        }
+      }
+      return best;
+    }
+
+    async function detectVideoFps(blob, duration) {
+      const url = URL.createObjectURL(blob);
+      const v = document.createElement('video');
+      v.src = url;
+      v.muted = true;
+      v.playsInline = true;
+      v.preload = 'auto';
+      let detected = 30;
+      try {
+        await new Promise((res) => {
+          v.onloadeddata = res;
+          v.onerror = res;
+          setTimeout(res, 600);
+        });
+        if (typeof v.requestVideoFrameCallback === 'function' && duration > 0.25) {
+          v.currentTime = Math.min(0.25, duration * 0.15);
+          await new Promise((res) => {
+            const deltas = [];
+            let lastMediaTime = null;
+            let done = false;
+            const finish = () => {
+              if (done) return;
+              done = true;
+              try { v.pause(); } catch (_) {}
+              if (deltas.length >= 2) {
+                deltas.sort((a, b) => a - b);
+                const med = deltas[Math.floor(deltas.length / 2)];
+                if (med > 0.004 && med < 0.1) detected = snapStandardFps(1 / med);
+              }
+              res();
+            };
+            const timer = setTimeout(finish, 480);
+            const stepCb = (_now, meta) => {
+              if (done) return;
+              if (lastMediaTime !== null && meta && meta.mediaTime > lastMediaTime + 0.001) {
+                deltas.push(meta.mediaTime - lastMediaTime);
+              }
+              if (meta) lastMediaTime = meta.mediaTime;
+              if (deltas.length >= 8) {
+                clearTimeout(timer);
+                finish();
+              } else {
+                v.requestVideoFrameCallback(stepCb);
+              }
+            };
+            v.requestVideoFrameCallback(stepCb);
+            v.play().catch(() => { clearTimeout(timer); finish(); });
+          });
+        }
+      } catch (_) {
+        detected = 30;
+      } finally {
+        try { v.pause(); } catch (_) {}
+        URL.revokeObjectURL(url);
+      }
+      return detected;
+    }
+
     async function importVideoFile(file, createNewProject) {
       if (!file) return;
       showToast('Processando vídeo...');
@@ -3776,7 +4021,10 @@
         const h = probe.videoHeight || 1280;
         URL.revokeObjectURL(tempUrl);
 
-        const thumbs = await extractThumbnailsFromVideo(file, duration);
+        const [thumbs, fps] = await Promise.all([
+          extractThumbnailsFromVideo(file, duration),
+          detectVideoFps(file, duration)
+        ]);
         const videoId = uid();
         const videoRecord = {
           id: videoId,
@@ -3784,6 +4032,7 @@
           type: file.type || 'video/mp4',
           size: file.size,
           duration,
+          fps,
           width: w,
           height: h,
           blob: file,
@@ -3796,11 +4045,11 @@
           const inferredRatio = w > h * 1.1 ? '16:9' : (Math.abs(w - h) < 120 ? '1:1' : '9:16');
           const proj = makeEmptyProject(file.name.replace(/\.[^.]+$/, '') || 'Novo Vídeo', inferredRatio);
           proj.thumbnail = thumbs[0] || '';
-          proj.clips.push(makeClip(videoId, duration, file.name));
+          proj.clips.push(makeClip(videoId, duration, file.name, fps));
           await openProjectObject(proj);
         } else {
           pushHistory();
-          const newClip = makeClip(videoId, duration, file.name);
+          const newClip = makeClip(videoId, duration, file.name, fps);
           state.project.clips.push(newClip);
           if (!state.project.thumbnail && thumbs[0]) state.project.thumbnail = thumbs[0];
           state.selectedType = 'clip';
@@ -3808,7 +4057,7 @@
           refreshAllEditorUI();
           scheduleSave();
         }
-        showToast('Vídeo importado com sucesso!');
+        showToast(`Vídeo importado (${fps}fps)!`);
       } catch (err) {
         console.error(err);
         showToast('Erro ao importar vídeo: ' + (err.message || 'arquivo inválido'));
@@ -3840,7 +4089,7 @@
       return clip.plugins;
     }
 
-    function makeClip(sourceId, duration, name) {
+    function makeClip(sourceId, duration, name, fps = 30) {
       return {
         id: uid(),
         sourceId,
@@ -3848,6 +4097,9 @@
         trimStart: 0,
         trimEnd: duration,
         speed: 1,
+        opticalFlow: false,
+        opticalFlowAI: false,
+        sourceFps: fps || 30,
         filter: 'original',
         filterIntensity: 100,
         effect: 'none',
@@ -4247,10 +4499,19 @@
       }
       if (transBlurPx > 0.2) cssFilter += ` blur(${transBlurPx.toFixed(1)}px)`;
 
+      const cachedBmp = (!previewOverride && clip.opticalFlow)
+        ? getCachedInterpolatedFrame(clip, t, startOnTimeline)
+        : null;
       const hasReadyVideo = !!(videoElOverride && videoElOverride.readyState >= 2);
       let drawSource = null;
       let vw = W, vh = H;
-      if (hasReadyVideo) {
+      if (cachedBmp) {
+        vw = cachedBmp.width || W;
+        vh = cachedBmp.height || H;
+        drawSource = (plugs.chromaKey.active || plugs.removeBg.active)
+          ? processKeyedVideoFrame(cachedBmp, plugs)
+          : cachedBmp;
+      } else if (hasReadyVideo) {
         vw = videoElOverride.videoWidth || W;
         vh = videoElOverride.videoHeight || H;
         drawSource = (plugs.chromaKey.active || plugs.removeBg.active)
@@ -5764,6 +6025,7 @@
       }
       const elB = (tr.clipA.sourceId === tr.clipB.sourceId) ? ensureAltVideoEl(assetA) : assetB?.videoEl;
       if (elB) {
+        applyPitchPreservation(elB);
         elB.playbackRate = tr.clipB.speed || 1;
         const targetB = tr.sourceTimeB !== undefined ? tr.sourceTimeB : (tr.startSrcB ?? tr.clipB.trimStart);
         if (Math.abs(elB.currentTime - targetB) > 0.2) {
@@ -5800,6 +6062,7 @@
       if (gain) gain.gain.value = vol;
       else v.volume = vol;
 
+      applyPitchPreservation(v);
       v.playbackRate = clip.speed || 1;
       if (Math.abs(v.currentTime - sourceTime) > 0.16) {
         v.currentTime = sourceTime;
@@ -5876,8 +6139,12 @@
         syncVideoToTime(state.currentTime, true);
       } else if (hit) {
         const entry = state.videos.get(hit.clip.sourceId);
-        if (entry && Math.abs(entry.videoEl.currentTime - hit.sourceTime) > 0.25) {
-          entry.videoEl.currentTime = hit.sourceTime;
+        if (entry) {
+          applyPitchPreservation(entry.videoEl);
+          entry.videoEl.playbackRate = hit.clip.speed || 1;
+          if (Math.abs(entry.videoEl.currentTime - hit.sourceTime) > 0.25) {
+            entry.videoEl.currentTime = hit.sourceTime;
+          }
         }
         syncBoundaryVideoPairs(state.currentTime, true);
       }
@@ -5895,6 +6162,7 @@
         const entry = state.videos.get(hit.clip.sourceId);
         if (entry) {
           const v = entry.videoEl;
+          applyPitchPreservation(v);
           v.playbackRate = hit.clip.speed || 1;
           const onSeeked = () => {
             v.removeEventListener('seeked', onSeeked);
@@ -6119,13 +6387,572 @@
       showToast('Clipe removido');
     }
 
+    /* ================================================================
+       9B. OPTICAL FLOW FRAME INTERPOLATION ENGINE (WEB WORKER + CACHE)
+    ================================================================ */
+    let opticalFlowWorkerInst = null;
+
+    function buildOpticalFlowWorkerScript() {
+      return `
+        self.onmessage = function(ev) {
+          const { jobId, pairIdx, width: W, height: H, bufA, bufB, subSteps, aiMode } = ev.data;
+          const a = new Uint8ClampedArray(bufA);
+          const b = new Uint8ClampedArray(bufB);
+          const N = W * H;
+
+          const yA = new Uint8Array(N);
+          const yB = new Uint8Array(N);
+          let globalDiffSum = 0;
+          for (let i = 0, p = 0; i < N; i++, p += 4) {
+            const la = (77 * a[p] + 150 * a[p + 1] + 29 * a[p + 2]) >> 8;
+            const lb = (77 * b[p] + 150 * b[p + 1] + 29 * b[p + 2]) >> 8;
+            yA[i] = la;
+            yB[i] = lb;
+            globalDiffSum += Math.abs(la - lb);
+          }
+
+          // Scene cut protection: do not create ghost double exposure across unrelated hard cuts
+          if (globalDiffSum / N > 62) {
+            const outBuffers = [];
+            for (let s = 1; s <= subSteps; s++) {
+              const alpha = s / (subSteps + 1);
+              const src = alpha < 0.5 ? a : b;
+              const copy = new Uint8ClampedArray(src);
+              outBuffers.push(copy.buffer);
+            }
+            self.postMessage({ jobId, pairIdx, buffers: outBuffers }, outBuffers);
+            return;
+          }
+
+          function downsample2(src, sw, sh) {
+            const dw = Math.max(8, sw >> 1);
+            const dh = Math.max(8, sh >> 1);
+            const dst = new Uint8Array(dw * dh);
+            for (let y = 0; y < dh; y++) {
+              const sy = Math.min(sh - 1, y * 2);
+              const sy1 = Math.min(sh - 1, sy + 1);
+              for (let x = 0; x < dw; x++) {
+                const sx = Math.min(sw - 1, x * 2);
+                const sx1 = Math.min(sw - 1, sx + 1);
+                dst[y * dw + x] = (
+                  src[sy * sw + sx] + src[sy * sw + sx1] +
+                  src[sy1 * sw + sx] + src[sy1 * sw + sx1]
+                ) >> 2;
+              }
+            }
+            return { data: dst, w: dw, h: dh };
+          }
+
+          const pyrA1 = downsample2(yA, W, H);
+          const pyrB1 = downsample2(yB, W, H);
+          const pyrA2 = aiMode ? downsample2(pyrA1.data, pyrA1.w, pyrA1.h) : null;
+          const pyrB2 = aiMode ? downsample2(pyrB1.data, pyrB1.w, pyrB1.h) : null;
+
+          function sadBlock(ref, tgt, w, h, bx, by, bw, bh, dx, dy) {
+            let err = 0;
+            for (let py = 0; py < bh; py++) {
+              const ry = by + py;
+              const ty = ry + dy;
+              if (ry < 0 || ry >= h || ty < 0 || ty >= h) { err += bw * 48; continue; }
+              const rRow = ry * w;
+              const tRow = ty * w;
+              for (let px = 0; px < bw; px++) {
+                const rx = bx + px;
+                const tx = rx + dx;
+                if (rx < 0 || rx >= w || tx < 0 || tx >= w) { err += 48; continue; }
+                err += Math.abs(ref[rRow + rx] - tgt[tRow + tx]);
+              }
+            }
+            return err;
+          }
+
+          function smoothField(vx, vy, gw, gh) {
+            const svx = new Float32Array(gw * gh);
+            const svy = new Float32Array(gw * gh);
+            for (let gy = 0; gy < gh; gy++) {
+              for (let gx = 0; gx < gw; gx++) {
+                let sumX = 0, sumY = 0, wSum = 0;
+                const cIdx = gy * gw + gx;
+                for (let oy = -1; oy <= 1; oy++) {
+                  const ny = gy + oy;
+                  if (ny < 0 || ny >= gh) continue;
+                  for (let ox = -1; ox <= 1; ox++) {
+                    const nx = gx + ox;
+                    if (nx < 0 || nx >= gw) continue;
+                    const idx = ny * gw + nx;
+                    const wt = (ox === 0 && oy === 0) ? 2.5 : 1.0;
+                    sumX += vx[idx] * wt;
+                    sumY += vy[idx] * wt;
+                    wSum += wt;
+                  }
+                }
+                svx[cIdx] = sumX / wSum;
+                svy[cIdx] = sumY / wSum;
+              }
+            }
+            return { vx: svx, vy: svy };
+          }
+
+          function estimateField(ref, tgt, w, h, bs, searchRad, priorVx, priorVy, priorW, priorH, priorScale) {
+            const gw = Math.max(1, Math.ceil(w / bs));
+            const gh = Math.max(1, Math.ceil(h / bs));
+            const vx = new Float32Array(gw * gh);
+            const vy = new Float32Array(gw * gh);
+
+            for (let gy = 0; gy < gh; gy++) {
+              const by = gy * bs;
+              const bh = Math.min(bs, h - by);
+              for (let gx = 0; gx < gw; gx++) {
+                const bx = gx * bs;
+                const bw = Math.min(bs, w - bx);
+                let cx = 0, cy = 0;
+                if (priorVx && priorW > 0) {
+                  const pgx = Math.min(priorW - 1, Math.floor((gx * priorW) / gw));
+                  const pgy = Math.min(priorH - 1, Math.floor((gy * priorH) / gh));
+                  const pIdx = pgy * priorW + pgx;
+                  cx = Math.round(priorVx[pIdx] * priorScale);
+                  cy = Math.round(priorVy[pIdx] * priorScale);
+                }
+
+                let bestDx = cx, bestDy = cy;
+                let bestErr = sadBlock(ref, tgt, w, h, bx, by, bw, bh, cx, cy);
+                if (bestErr > bw * bh * 2.2) {
+                  for (let dy = -searchRad; dy <= searchRad; dy++) {
+                    for (let dx = -searchRad; dx <= searchRad; dx++) {
+                      const tx = cx + dx;
+                      const ty = cy + dy;
+                      const reg = (dx * dx + dy * dy) * 0.85;
+                      const err = sadBlock(ref, tgt, w, h, bx, by, bw, bh, tx, ty) + reg;
+                      if (err < bestErr) {
+                        bestErr = err;
+                        bestDx = tx;
+                        bestDy = ty;
+                      }
+                    }
+                  }
+                }
+
+                // Farneback-style parabolic subpixel refinement
+                const eL = sadBlock(ref, tgt, w, h, bx, by, bw, bh, bestDx - 1, bestDy);
+                const eR = sadBlock(ref, tgt, w, h, bx, by, bw, bh, bestDx + 1, bestDy);
+                const eU = sadBlock(ref, tgt, w, h, bx, by, bw, bh, bestDx, bestDy - 1);
+                const eD = sadBlock(ref, tgt, w, h, bx, by, bw, bh, bestDx, bestDy + 1);
+                const denX = 2 * (eL - 2 * bestErr + eR);
+                const denY = 2 * (eU - 2 * bestErr + eD);
+                const subX = Math.abs(denX) > 1 ? Math.max(-0.5, Math.min(0.5, (eL - eR) / denX)) : 0;
+                const subY = Math.abs(denY) > 1 ? Math.max(-0.5, Math.min(0.5, (eU - eD) / denY)) : 0;
+
+                const idx = gy * gw + gx;
+                vx[idx] = bestDx + subX;
+                vy[idx] = bestDy + subY;
+              }
+            }
+            const smoothed = smoothField(vx, vy, gw, gh);
+            return { vx: smoothed.vx, vy: smoothed.vy, gw, gh };
+          }
+
+          const bs = aiMode ? 6 : 8;
+          let fwdPrior = null, bwdPrior = null;
+          if (aiMode && pyrA2 && pyrB2) {
+            fwdPrior = estimateField(pyrA2.data, pyrB2.data, pyrA2.w, pyrA2.h, 4, 4, null, null, 0, 0, 1);
+            bwdPrior = estimateField(pyrB2.data, pyrA2.data, pyrB2.w, pyrB2.h, 4, 4, null, null, 0, 0, 1);
+            fwdPrior = estimateField(pyrA1.data, pyrB1.data, pyrA1.w, pyrA1.h, 4, 3, fwdPrior.vx, fwdPrior.vy, fwdPrior.gw, fwdPrior.gh, 2);
+            bwdPrior = estimateField(pyrB1.data, pyrA1.data, pyrB1.w, pyrB1.h, 4, 3, bwdPrior.vx, bwdPrior.vy, bwdPrior.gw, bwdPrior.gh, 2);
+          } else {
+            fwdPrior = estimateField(pyrA1.data, pyrB1.data, pyrA1.w, pyrA1.h, 6, 4, null, null, 0, 0, 1);
+            bwdPrior = estimateField(pyrB1.data, pyrA1.data, pyrB1.w, pyrB1.h, 6, 4, null, null, 0, 0, 1);
+          }
+
+          const fwd = estimateField(yA, yB, W, H, bs, aiMode ? 3 : 2, fwdPrior.vx, fwdPrior.vy, fwdPrior.gw, fwdPrior.gh, 2);
+          const bwd = estimateField(yB, yA, W, H, bs, aiMode ? 3 : 2, bwdPrior.vx, bwdPrior.vy, bwdPrior.gw, bwdPrior.gh, 2);
+          const gw = fwd.gw, gh = fwd.gh;
+
+          function sampleVec(vxArr, vyArr, gxF, gyF) {
+            const x0 = Math.max(0, Math.min(gw - 1, Math.floor(gxF)));
+            const y0 = Math.max(0, Math.min(gh - 1, Math.floor(gyF)));
+            const x1 = Math.min(gw - 1, x0 + 1);
+            const y1 = Math.min(gh - 1, y0 + 1);
+            const fx = Math.max(0, Math.min(1, gxF - x0));
+            const fy = Math.max(0, Math.min(1, gyF - y0));
+            const i00 = y0 * gw + x0, i10 = y0 * gw + x1, i01 = y1 * gw + x0, i11 = y1 * gw + x1;
+            const w00 = (1 - fx) * (1 - fy), w10 = fx * (1 - fy), w01 = (1 - fx) * fy, w11 = fx * fy;
+            return [
+              vxArr[i00] * w00 + vxArr[i10] * w10 + vxArr[i01] * w01 + vxArr[i11] * w11,
+              vyArr[i00] * w00 + vyArr[i10] * w10 + vyArr[i01] * w01 + vyArr[i11] * w11
+            ];
+          }
+
+          function sampleRGB(buf, sx, sy) {
+            const cx = Math.max(0, Math.min(W - 1.001, sx));
+            const cy = Math.max(0, Math.min(H - 1.001, sy));
+            const x0 = cx | 0, y0 = cy | 0;
+            const x1 = Math.min(W - 1, x0 + 1), y1 = Math.min(H - 1, y0 + 1);
+            const fx = cx - x0, fy = cy - y0;
+            const w00 = (1 - fx) * (1 - fy), w10 = fx * (1 - fy), w01 = (1 - fx) * fy, w11 = fx * fy;
+            const p00 = (y0 * W + x0) * 4, p10 = (y0 * W + x1) * 4, p01 = (y1 * W + x0) * 4, p11 = (y1 * W + x1) * 4;
+            return [
+              buf[p00] * w00 + buf[p10] * w10 + buf[p01] * w01 + buf[p11] * w11,
+              buf[p00 + 1] * w00 + buf[p10 + 1] * w10 + buf[p01 + 1] * w01 + buf[p11 + 1] * w11,
+              buf[p00 + 2] * w00 + buf[p10 + 2] * w10 + buf[p01 + 2] * w01 + buf[p11 + 2] * w11
+            ];
+          }
+
+          const outBuffers = [];
+          for (let s = 1; s <= subSteps; s++) {
+            const alpha = s / (subSteps + 1);
+            const invAlpha = 1 - alpha;
+            const out = new Uint8ClampedArray(N * 4);
+
+            for (let y = 0; y < H; y++) {
+              const gyF = (y + 0.5) / bs - 0.5;
+              for (let x = 0; x < W; x++) {
+                const gxF = (x + 0.5) / bs - 0.5;
+                const [fvx, fvy] = sampleVec(fwd.vx, fwd.vy, gxF, gyF);
+                const [bvx, bvy] = sampleVec(bwd.vx, bwd.vy, gxF, gyF);
+
+                // Symmetric midpoint vector + forward-backward consistency check
+                const mvx = (fvx - bvx) * 0.5;
+                const mvy = (fvy - bvy) * 0.5;
+                const [destBvx, destBvy] = sampleVec(bwd.vx, bwd.vy, (x + fvx + 0.5) / bs - 0.5, (y + fvy + 0.5) / bs - 0.5);
+                const fbErr = Math.hypot(fvx + destBvx, fvy + destBvy);
+
+                const pA = sampleRGB(a, x - alpha * mvx, y - alpha * mvy);
+                const pB = sampleRGB(b, x + invAlpha * mvx, y + invAlpha * mvy);
+                const lumaA = 0.299 * pA[0] + 0.587 * pA[1] + 0.114 * pA[2];
+                const lumaB = 0.299 * pB[0] + 0.587 * pB[1] + 0.114 * pB[2];
+                const lumaDiff = Math.abs(lumaA - lumaB);
+
+                // Occlusion-aware anti-ghosting weight: snap to valid side when occluded or extreme motion mismatch
+                let wB = alpha;
+                if (fbErr > 3.5 || lumaDiff > 42) {
+                  wB = alpha < 0.5 ? alpha * 0.2 : 1 - invAlpha * 0.2;
+                }
+                const wA = 1 - wB;
+                const oIdx = (y * W + x) * 4;
+                out[oIdx] = (pA[0] * wA + pB[0] * wB + 0.5) | 0;
+                out[oIdx + 1] = (pA[1] * wA + pB[1] * wB + 0.5) | 0;
+                out[oIdx + 2] = (pA[2] * wA + pB[2] * wB + 0.5) | 0;
+                out[oIdx + 3] = 255;
+              }
+            }
+            outBuffers.push(out.buffer);
+          }
+
+          self.postMessage({ jobId, pairIdx, buffers: outBuffers }, outBuffers);
+        };
+      `;
+    }
+
+    function getOpticalFlowWorker() {
+      if (opticalFlowWorkerInst) return opticalFlowWorkerInst;
+      try {
+        const blob = new Blob([buildOpticalFlowWorkerScript()], { type: 'application/javascript' });
+        const workerUrl = URL.createObjectURL(blob);
+        opticalFlowWorkerInst = new Worker(workerUrl);
+      } catch (err) {
+        console.warn('Worker fallback:', err);
+        opticalFlowWorkerInst = null;
+      }
+      return opticalFlowWorkerInst;
+    }
+
+    function interpolatePairInWorker(worker, jobId, pairIdx, W, H, imgDataA, imgDataB, subSteps, aiMode) {
+      return new Promise((resolve, reject) => {
+        if (!worker) {
+          // Lightweight non-blocking fallback if Worker blocked
+          const out = new Uint8ClampedArray(imgDataA.data.length);
+          const a = imgDataA.data, b = imgDataB.data;
+          const list = [];
+          for (let s = 1; s <= subSteps; s++) {
+            const alpha = s / (subSteps + 1);
+            const buf = new Uint8ClampedArray(a.length);
+            for (let i = 0; i < a.length; i += 4) {
+              buf[i] = Math.round(a[i] * (1 - alpha) + b[i] * alpha);
+              buf[i + 1] = Math.round(a[i + 1] * (1 - alpha) + b[i + 1] * alpha);
+              buf[i + 2] = Math.round(a[i + 2] * (1 - alpha) + b[i + 2] * alpha);
+              buf[i + 3] = 255;
+            }
+            list.push(buf.buffer);
+          }
+          resolve(list);
+          return;
+        }
+        const onMsg = (ev) => {
+          if (ev.data?.jobId !== jobId || ev.data?.pairIdx !== pairIdx) return;
+          worker.removeEventListener('message', onMsg);
+          worker.removeEventListener('error', onErr);
+          resolve(ev.data.buffers || []);
+        };
+        const onErr = (err) => {
+          worker.removeEventListener('message', onMsg);
+          worker.removeEventListener('error', onErr);
+          reject(err);
+        };
+        worker.addEventListener('message', onMsg);
+        worker.addEventListener('error', onErr);
+        const copyA = new Uint8ClampedArray(imgDataA.data);
+        const copyB = new Uint8ClampedArray(imgDataB.data);
+        worker.postMessage(
+          { jobId, pairIdx, width: W, height: H, bufA: copyA.buffer, bufB: copyB.buffer, subSteps, aiMode },
+          [copyA.buffer, copyB.buffer]
+        );
+      });
+    }
+
+    function getOpticalFlowCacheKey(clip) {
+      if (!clip) return '';
+      const entry = state.videos.get(clip.sourceId);
+      const srcFps = clip.sourceFps || entry?.meta?.fps || 30;
+      const mode = clip.opticalFlowAI ? 'ai' : 'std';
+      const subSteps = (clip.speed || 1) <= 0.25 ? 2 : 1;
+      return `${clip.sourceId}|${clip.trimStart.toFixed(3)}|${clip.trimEnd.toFixed(3)}|${subSteps}|${mode}|${srcFps}`;
+    }
+
+    function getCachedInterpolatedFrame(clip, t, startOnTimeline) {
+      if (!clip || !clip.opticalFlow) return null;
+      const key = getOpticalFlowCacheKey(clip);
+      const cache = state.opticalFlowCache.get(key);
+      if (!cache || !cache.frames || cache.frames.length === 0) return null;
+      cache.lastUsed = Date.now();
+      const localTimeline = Math.max(0, t - startOnTimeline);
+      const srcT = clip.trimStart + localTimeline * (clip.speed || 1);
+      const u = Math.max(0, Math.min(1, (srcT - cache.trimStart) / Math.max(0.05, cache.span)));
+      const idx = Math.min(cache.frames.length - 1, Math.round(u * (cache.frames.length - 1)));
+      return cache.frames[idx] || null;
+    }
+
+    function evictOldOpticalFlowCache() {
+      if (state.opticalFlowCache.size <= 6) return;
+      let oldestKey = null;
+      let oldestTs = Infinity;
+      for (const [k, v] of state.opticalFlowCache.entries()) {
+        if ((v.lastUsed || 0) < oldestTs) {
+          oldestTs = v.lastUsed || 0;
+          oldestKey = k;
+        }
+      }
+      if (oldestKey) {
+        const entry = state.opticalFlowCache.get(oldestKey);
+        if (entry?.frames) {
+          for (const bmp of entry.frames) {
+            if (bmp && typeof bmp.close === 'function') bmp.close();
+          }
+        }
+        state.opticalFlowCache.delete(oldestKey);
+      }
+    }
+
+    function cancelOpticalFlowJob() {
+      if (state.opticalFlowJob) {
+        state.opticalFlowJob.cancelled = true;
+        state.opticalFlowJob = null;
+      }
+      document.getElementById('opticalFlowProgressBar')?.classList.add('hidden');
+    }
+
+    function updateOpticalFlowProgressUI(pct, methodText, framesText) {
+      const bar = document.getElementById('opticalFlowProgressBar');
+      if (!bar) return;
+      bar.classList.remove('hidden');
+      document.getElementById('ofProgPct').textContent = pct + '%';
+      document.getElementById('ofProgFill').style.width = pct + '%';
+      if (methodText) document.getElementById('ofProgMethod').textContent = methodText;
+      if (framesText) document.getElementById('ofProgFrames').textContent = framesText;
+    }
+
+    async function rgbaBufferToFrameSurface(buf, W, H) {
+      const imgData = new ImageData(new Uint8ClampedArray(buf), W, H);
+      if (typeof createImageBitmap === 'function') {
+        try {
+          return await createImageBitmap(imgData);
+        } catch (_) {}
+      }
+      const c = document.createElement('canvas');
+      c.width = W;
+      c.height = H;
+      c.getContext('2d').putImageData(imgData, 0, 0);
+      return c;
+    }
+
+    async function ensureOpticalFlowCacheForClip(clip, opts = {}) {
+      if (!clip || !clip.opticalFlow) return null;
+      const cacheKey = getOpticalFlowCacheKey(clip);
+      const existing = state.opticalFlowCache.get(cacheKey);
+      if (existing) {
+        existing.lastUsed = Date.now();
+        refreshSpeedButtons();
+        return existing;
+      }
+
+      const entry = state.videos.get(clip.sourceId);
+      if (!entry) return null;
+
+      // Cancel any previous running optical flow job
+      cancelOpticalFlowJob();
+      const job = { id: uid(), cancelled: false, cacheKey };
+      state.opticalFlowJob = job;
+
+      const srcFps = clip.sourceFps || entry.meta.fps || 30;
+      const subSteps = (clip.speed || 1) <= 0.25 ? 2 : 1; // 1 intermediate frame = 30->60fps, 60->120fps, 120->240fps
+      const internalFps = srcFps * (subSteps + 1);
+      const trimSpan = Math.max(0.15, clip.trimEnd - clip.trimStart);
+
+      // Detect optional native/RIFE/FFmpeg bridge, else use Farneback Multi-Scale fallback
+      const hasNativeAI = !!(window.InhoProAI?.interpolateFrames || window.FFmpeg?.minterpolate);
+      const methodLabel = clip.opticalFlowAI
+        ? (hasNativeAI
+          ? `RIFE / FFmpeg IA • ${srcFps}fps → ${internalFps}fps`
+          : `Qualidade Superior (IA): Fallback Farneback • ${srcFps}fps → ${internalFps}fps`)
+        : `Fluxo Óptico Farneback • ${srcFps}fps → ${internalFps}fps`;
+
+      // Adaptive sampling budget so 30/60/120fps videos remain smooth & safe in browser memory
+      const maxKeyframes = clip.opticalFlowAI ? 160 : 210;
+      const idealKeyframes = Math.max(4, Math.round(trimSpan * srcFps) + 1);
+      const keyCount = Math.min(maxKeyframes, idealKeyframes);
+      const vw = entry.videoEl.videoWidth || entry.meta.width || 480;
+      const vh = entry.videoEl.videoHeight || entry.meta.height || 854;
+      let maxSide = clip.opticalFlowAI ? 520 : 400;
+      if (keyCount > 130) maxSide = Math.min(maxSide, 340);
+      const scale = Math.min(1, maxSide / Math.max(vw, vh));
+      const workW = Math.max(64, Math.round((vw * scale) / 2) * 2);
+      const workH = Math.max(64, Math.round((vh * scale) / 2) * 2);
+
+      const totalOutputFrames = keyCount + (keyCount - 1) * subSteps;
+      updateOpticalFlowProgressUI(1, methodLabel, `0 / ${totalOutputFrames} quadros`);
+
+      const extVideo = document.createElement('video');
+      extVideo.src = entry.url;
+      extVideo.muted = true;
+      extVideo.playsInline = true;
+      extVideo.preload = 'auto';
+      extVideo.crossOrigin = 'anonymous';
+
+      await new Promise((res) => {
+        extVideo.onloadeddata = res;
+        extVideo.onerror = res;
+        setTimeout(res, 1200);
+      });
+
+      const workCanvas = document.createElement('canvas');
+      workCanvas.width = workW;
+      workCanvas.height = workH;
+      const workCtx = workCanvas.getContext('2d', { willReadFrequently: true });
+      const worker = getOpticalFlowWorker();
+
+      const frames = [];
+      let prevImgData = null;
+
+      try {
+        for (let k = 0; k < keyCount; k++) {
+          if (job.cancelled || state.opticalFlowJob?.id !== job.id) return null;
+
+          const u = keyCount > 1 ? k / (keyCount - 1) : 0;
+          const targetSrcTime = Math.min(clip.trimEnd, Math.max(clip.trimStart, clip.trimStart + u * trimSpan));
+          extVideo.currentTime = targetSrcTime;
+          await new Promise((res) => {
+            const onSeek = () => { extVideo.removeEventListener('seeked', onSeek); res(); };
+            extVideo.addEventListener('seeked', onSeek);
+            setTimeout(res, 180);
+          });
+
+          if (job.cancelled || state.opticalFlowJob?.id !== job.id) return null;
+          workCtx.drawImage(extVideo, 0, 0, workW, workH);
+          const curImgData = workCtx.getImageData(0, 0, workW, workH);
+
+          if (prevImgData) {
+            const interpBuffers = await interpolatePairInWorker(
+              worker,
+              job.id,
+              k - 1,
+              workW,
+              workH,
+              prevImgData,
+              curImgData,
+              subSteps,
+              !!clip.opticalFlowAI
+            );
+            if (job.cancelled || state.opticalFlowJob?.id !== job.id) return null;
+            for (const buf of interpBuffers) {
+              frames.push(await rgbaBufferToFrameSurface(buf, workW, workH));
+            }
+          }
+
+          frames.push(await rgbaBufferToFrameSurface(curImgData.data.buffer.slice(0), workW, workH));
+          prevImgData = curImgData;
+
+          const pct = Math.min(99, Math.round(((k + 1) / keyCount) * 100));
+          updateOpticalFlowProgressUI(pct, methodLabel, `${frames.length} / ${totalOutputFrames} quadros`);
+          if (opts.onProgress) opts.onProgress(pct, frames.length, totalOutputFrames);
+
+          // Yield cleanly so UI remains 100% responsive
+          await new Promise(r => setTimeout(r, 0));
+        }
+
+        if (job.cancelled || state.opticalFlowJob?.id !== job.id) return null;
+
+        evictOldOpticalFlowCache();
+        const cacheEntry = {
+          key: cacheKey,
+          frames,
+          trimStart: clip.trimStart,
+          trimEnd: clip.trimEnd,
+          span: trimSpan,
+          sourceFps: srcFps,
+          internalFps,
+          methodLabel,
+          lastUsed: Date.now()
+        };
+        state.opticalFlowCache.set(cacheKey, cacheEntry);
+        state.opticalFlowJob = null;
+        updateOpticalFlowProgressUI(100, methodLabel, `${frames.length} / ${frames.length} quadros`);
+        setTimeout(() => {
+          if (!state.opticalFlowJob) document.getElementById('opticalFlowProgressBar')?.classList.add('hidden');
+        }, 550);
+
+        refreshSpeedButtons();
+        renderTimeline();
+        drawPreviewNow();
+        if (!opts.silentToast) {
+          showToast(`Fluxo Óptico pronto! (${srcFps}fps → ${internalFps}fps em cache)`);
+        }
+        return cacheEntry;
+      } catch (err) {
+        console.error('OpticalFlow error:', err);
+        state.opticalFlowJob = null;
+        document.getElementById('opticalFlowProgressBar')?.classList.add('hidden');
+        if (!opts.silentToast) showToast('Fallback de vídeo normal ativado');
+        return null;
+      }
+    }
+
     function setClipSpeed(speed) {
       const clip = getSelectedClip();
       if (!clip) return showToast('Selecione um clipe de vídeo');
       pushHistory();
       clip.speed = speed;
+
+      // Auto-enable Optical Flow Frame Interpolation at 0.5x and 0.25x
+      if (speed <= 0.5) {
+        clip.opticalFlow = true;
+        state.speedBarOpen = true;
+      } else if (speed >= 1) {
+        clip.opticalFlow = false;
+      }
+
+      document.getElementById('speedSubbar')?.classList.toggle('hidden', !state.speedBarOpen);
       refreshAllEditorUI();
-      showToast(speed <= 0.25 ? 'Super Câmera Lenta (0.25x) aplicada!' : `Velocidade ${speed}x aplicada`);
+
+      if (clip.opticalFlow) {
+        const key = getOpticalFlowCacheKey(clip);
+        if (state.opticalFlowCache.has(key)) {
+          showToast(`Velocidade ${String(speed).replace('.', ',')}x com Fluxo Óptico em cache!`);
+        } else {
+          showToast(`Velocidade ${String(speed).replace('.', ',')}x • Gerando quadros por Fluxo Óptico...`);
+          ensureOpticalFlowCacheForClip(clip);
+        }
+      } else {
+        showToast(`Velocidade ${String(speed).replace('.', ',')}x aplicada`);
+      }
     }
 
     /* ================================================================
@@ -6403,7 +7230,8 @@
         const info = document.createElement('div');
         info.className = 'tl-block-info';
         const fTag = clip.filter !== 'original' ? ` • ${clip.filter}` : '';
-        const sTag = clip.speed !== 1 ? ` • ${clip.speed}x` : '';
+        const ofTag = clip.opticalFlow ? (clip.opticalFlowAI ? ' IA' : ' Óptico') : '';
+        const sTag = clip.speed !== 1 ? ` • ${String(clip.speed).replace('.', ',')}x${ofTag}` : '';
         info.textContent = `Clipe ${idx + 1} (${dur.toFixed(1)}s${sTag}${fTag})`;
         block.appendChild(info);
 
@@ -7391,14 +8219,29 @@
           <div>
             <label class="panel-label">Velocidade do Clipe Selecionado</label>
             <div class="cards-grid-2">
-              ${[0.25, 0.5, 1, 1.5, 2].map(sp => `
+              ${[1, 0.75, 0.5, 0.25, 1.5, 2].map(sp => `
                 <button class="preset-card ${(clip?.speed || 1) === sp ? 'active' : ''}" data-panel-speed="${sp}">
-                  <strong>${sp}x</strong>
-                  <span style="font-size:0.74rem; color:var(--text-2);">${sp <= 0.25 ? 'Super Câmera Lenta' : (sp < 1 ? 'Câmera Lenta' : (sp === 1 ? 'Normal' : 'Acelerado'))}</span>
+                  <strong>${String(sp).replace('.', ',')}x</strong>
+                  <span style="font-size:0.74rem; color:var(--text-2);">${sp <= 0.25 ? 'Super Lenta + Fluxo' : (sp === 0.5 ? 'Lenta 0,5x (60fps)' : (sp < 1 ? 'Câmera Lenta' : (sp === 1 ? 'Normal' : 'Acelerado')))}</span>
                 </button>
               `).join('')}
             </div>
           </div>
+          ${clip ? `
+            <div class="trans-dur-box">
+              <label class="speed-toggle-pill" style="width:100%; justify-content:space-between;">
+                <span>Fluxo Óptico (Dobrar FPS)</span>
+                <input type="checkbox" id="panelChkOpticalFlow" ${clip.opticalFlow ? 'checked' : ''} />
+              </label>
+              <label class="speed-toggle-pill" style="width:100%; justify-content:space-between;">
+                <span>Qualidade Superior (IA)</span>
+                <input type="checkbox" id="panelChkOpticalFlowAI" ${clip.opticalFlowAI ? 'checked' : ''} />
+              </label>
+              <div style="font-size:0.72rem; color:var(--cyan-accent); font-weight:700;">
+                ${clip.sourceFps || 30}fps → ${(clip.sourceFps || 30) * (clip.speed <= 0.25 ? 3 : 2)}fps interno • Áudio sem alterar pitch
+              </div>
+            </div>
+          ` : ''}
         `;
         body.querySelector('#vidVolSlider').oninput = (e) => {
           state.project.videoVolume = Number(e.target.value);
@@ -7416,6 +8259,25 @@
         body.querySelectorAll('[data-panel-speed]').forEach(btn => {
           btn.onclick = () => setClipSpeed(Number(btn.dataset.panelSpeed));
         });
+        const pOf = body.querySelector('#panelChkOpticalFlow');
+        if (pOf) {
+          pOf.onchange = (e) => {
+            pushHistory();
+            clip.opticalFlow = e.target.checked;
+            refreshAllEditorUI();
+            if (clip.opticalFlow) ensureOpticalFlowCacheForClip(clip);
+          };
+        }
+        const pAi = body.querySelector('#panelChkOpticalFlowAI');
+        if (pAi) {
+          pAi.onchange = (e) => {
+            pushHistory();
+            clip.opticalFlowAI = e.target.checked;
+            if (!clip.opticalFlow && e.target.checked) clip.opticalFlow = true;
+            refreshAllEditorUI();
+            if (clip.opticalFlow) ensureOpticalFlowCacheForClip(clip);
+          };
+        }
       }
 
       else if (state.activeTool === 'pluginsPro') {
@@ -9082,6 +9944,31 @@
       document.getElementById('exportDoneArea').classList.add('hidden');
       document.getElementById('exportProgressArea').classList.remove('hidden');
 
+      const fill = document.getElementById('exportProgressFill');
+      const pctLabel = document.getElementById('exportPercentLabel');
+      const statusLabel = document.getElementById('exportStatusLabel');
+
+      // Pre-build any uncached Optical Flow clips before encoding 30fps MP4
+      for (const c of (state.project.clips || [])) {
+        if (state.exportCancelled) break;
+        if (c.opticalFlow && !state.opticalFlowCache.has(getOpticalFlowCacheKey(c))) {
+          statusLabel.textContent = 'Gerando quadros intermediários para exportação...';
+          await ensureOpticalFlowCacheForClip(c, {
+            silentToast: true,
+            onProgress: (p) => {
+              fill.style.width = Math.round(p * 0.25) + '%';
+              pctLabel.textContent = Math.round(p * 0.25) + '%';
+            }
+          });
+        }
+      }
+
+      if (state.exportCancelled) {
+        state.isExporting = false;
+        document.getElementById('exportModal').classList.add('hidden');
+        return;
+      }
+
       const { w, h } = getExportDimensions(state.exportRes, state.project.aspectRatio);
       const offCanvas = document.createElement('canvas');
       offCanvas.width = w;
@@ -9136,7 +10023,7 @@
 
       const stopPromise = new Promise(resolve => { recorder.onstop = resolve; });
 
-      // Seek to start and play through timeline
+      // Seek to start and play through timeline (maintains 30fps project FPS with interpolated frames)
       const totalDuration = getTotalDuration();
       let expTime = 0;
       let lastClipId = null;
@@ -9145,9 +10032,6 @@
       recorder.start(250);
 
       let prevTs = performance.now();
-      const fill = document.getElementById('exportProgressFill');
-      const pctLabel = document.getElementById('exportPercentLabel');
-      const statusLabel = document.getElementById('exportStatusLabel');
 
       await new Promise(resolveLoop => {
         function step(now) {
@@ -9411,6 +10295,38 @@
       const clip = getSelectedClip();
       const sp = clip ? (clip.speed || 1) : 1;
       document.querySelectorAll('.speed-btn').forEach(b => b.classList.toggle('active', Number(b.dataset.speed) === sp));
+
+      const hasOptical = !!(clip && clip.opticalFlow);
+      document.getElementById('btnSpeedToggle')?.classList.toggle('active', hasOptical || state.speedBarOpen);
+      document.getElementById('speedFlowDot')?.classList.toggle('hidden', !hasOptical);
+
+      const chkFlow = document.getElementById('chkOpticalFlow');
+      const chkAI = document.getElementById('chkOpticalFlowAI');
+      const fpsBadge = document.getElementById('speedFpsBadge');
+      const regenBtn = document.getElementById('btnRegenOpticalFlow');
+      if (chkFlow) {
+        chkFlow.checked = hasOptical;
+        chkFlow.disabled = !clip;
+      }
+      if (chkAI) {
+        chkAI.checked = !!(clip && clip.opticalFlowAI);
+        chkAI.disabled = !clip;
+      }
+      if (fpsBadge && clip) {
+        const entry = state.videos.get(clip.sourceId);
+        const srcFps = clip.sourceFps || entry?.meta?.fps || 30;
+        const mult = sp <= 0.25 ? 3 : 2;
+        const internalFps = hasOptical ? srcFps * mult : srcFps;
+        const cached = hasOptical && state.opticalFlowCache.has(getOpticalFlowCacheKey(clip));
+        fpsBadge.textContent = hasOptical
+          ? `${srcFps}fps → ${internalFps}fps${cached ? ' • Em Cache ✓' : ''}`
+          : `${srcFps}fps Original`;
+      }
+      if (regenBtn) {
+        const cached = clip && clip.opticalFlow && state.opticalFlowCache.has(getOpticalFlowCacheKey(clip));
+        regenBtn.disabled = !clip;
+        regenBtn.textContent = cached ? 'Cache Pronto ✓' : 'Gerar Quadros';
+      }
     }
 
     function refreshAllEditorUI() {
@@ -9556,6 +10472,52 @@
     document.querySelectorAll('.speed-btn').forEach(btn => {
       btn.onclick = () => setClipSpeed(Number(btn.dataset.speed));
     });
+
+    document.getElementById('btnSpeedToggle').onclick = () => {
+      state.speedBarOpen = !state.speedBarOpen;
+      document.getElementById('speedSubbar').classList.toggle('hidden', !state.speedBarOpen);
+      refreshSpeedButtons();
+    };
+    document.getElementById('btnSpeedClose').onclick = () => {
+      state.speedBarOpen = false;
+      document.getElementById('speedSubbar').classList.add('hidden');
+      refreshSpeedButtons();
+    };
+    document.getElementById('chkOpticalFlow').onchange = (e) => {
+      const clip = getSelectedClip();
+      if (!clip) { e.target.checked = false; return showToast('Selecione um clipe de vídeo'); }
+      pushHistory();
+      clip.opticalFlow = e.target.checked;
+      refreshAllEditorUI();
+      if (clip.opticalFlow) ensureOpticalFlowCacheForClip(clip);
+    };
+    document.getElementById('chkOpticalFlowAI').onchange = (e) => {
+      const clip = getSelectedClip();
+      if (!clip) { e.target.checked = false; return showToast('Selecione um clipe de vídeo'); }
+      pushHistory();
+      clip.opticalFlowAI = e.target.checked;
+      if (e.target.checked && !clip.opticalFlow) clip.opticalFlow = true;
+      refreshAllEditorUI();
+      if (clip.opticalFlow) ensureOpticalFlowCacheForClip(clip);
+    };
+    document.getElementById('btnRegenOpticalFlow').onclick = () => {
+      const clip = getSelectedClip();
+      if (!clip) return showToast('Selecione um clipe de vídeo');
+      if (!clip.opticalFlow) {
+        pushHistory();
+        clip.opticalFlow = true;
+      }
+      const key = getOpticalFlowCacheKey(clip);
+      if (state.opticalFlowCache.has(key)) {
+        showToast('Quadros já estão em cache para reprodução imediata!');
+        return;
+      }
+      ensureOpticalFlowCacheForClip(clip);
+    };
+    document.getElementById('btnCancelOpticalFlow').onclick = () => {
+      cancelOpticalFlowJob();
+      showToast('Geração de quadros cancelada');
+    };
 
     document.getElementById('timelineZoomInput').oninput = (e) => {
       state.zoomPxPerSec = Number(e.target.value);
